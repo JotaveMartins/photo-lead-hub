@@ -141,3 +141,8 @@ media ID, deixando apenas a nova coluna como NULL. Nenhum dado real foi alterado
 ## Idioma do Estúdio
 
 O Estúdio IA e todas as suas subpáginas voltaram ao português para administradores, testers e clientes. A seleção de idioma em `ReviewLocale.tsx` mantém inglês apenas em Integrações para os papéis de revisão. Sem alterações em autenticação, permissões ou publicação.
+
+
+## Idioma de Integrações
+
+Integrações também voltou ao português para todas as contas. A seleção automática de inglês foi desativada; o contexto e o catálogo continuam isolados para uso futuro. Não há alteração no OAuth, nos escopos ou nas funções de conexão/publicação.

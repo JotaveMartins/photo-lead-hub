@@ -25,8 +25,8 @@ afterEach(cleanup);
 const renderCard=(admin:boolean)=>render(<QueryClientProvider client={new QueryClient()}><ReviewLocaleProvider locale={reviewLocaleFor(admin,"/integracoes")}><InstagramCard /></ReviewLocaleProvider></QueryClientProvider>);
 
 describe("Isolated administrator review locale",()=>{
- it("keeps Studio and its subpages in Portuguese for every role",()=>{
-  expect(reviewLocaleFor(true,"/integracoes")).toBe("en");
+ it("keeps Integrations and Studio in Portuguese for every role",()=>{
+  expect(reviewLocaleFor(true,"/integracoes")).toBe("pt-BR");
   expect(reviewLocaleFor(false,"/integracoes")).toBe("pt-BR");
   for(const path of ["/estudio","/estudio/novo","/estudio/project","/estudio/calendario"]){expect(reviewLocaleFor(true,path)).toBe("pt-BR");expect(reviewLocaleFor(false,path)).toBe("pt-BR");}
   for(const path of ["/leads","/admin","/estudio-other","/integracoes/other"]){expect(reviewLocaleFor(true,path)).toBe("pt-BR");}
@@ -35,25 +35,25 @@ describe("Isolated administrator review locale",()=>{
   expect(reviewText("pt-BR","Publicar no Instagram")).toBe("Publicar no Instagram");
   expect(reviewText("en",caption)).toBe(caption);
  });
- it("shows English connection details from actual account data without asserting account type",()=>{
+ it("shows Portuguese connection details for admins from actual account data",()=>{
   renderCard(true);
-  expect(screen.getByRole("button",{name:"Test connection"})).toBeVisible();
+  expect(screen.getByRole("button",{name:"Testar conexão"})).toBeVisible();
   expect(screen.getByText("178900000000001")).toBeVisible();
   expect(screen.getAllByText("@real_review_account")).toHaveLength(2);
-  expect(screen.getByText("Not provided by Instagram")).toBeVisible();
-  expect(screen.queryByText("Professional: Business")).not.toBeInTheDocument();
-  expect(screen.getByText(/We use the username, account ID/)).toBeVisible();
+  expect(screen.getByText("Não informado pelo Instagram")).toBeVisible();
+  expect(screen.queryByText("Profissional: Comercial")).not.toBeInTheDocument();
+  expect(screen.getByText(/Usamos o nome de usuário, o ID/)).toBeVisible();
  });
  it("shows professional type only after the existing API returns it",async()=>{
   mock.invoke.mockResolvedValue({data:{status:"ok",username:"verified_account",instagram_user_id:"178900000000002",account_type:"BUSINESS"},error:null});
-  renderCard(true);fireEvent.click(screen.getByRole("button",{name:"Test connection"}));
-  expect(await screen.findByText("Professional: Business")).toBeVisible();
+  renderCard(true);fireEvent.click(screen.getByRole("button",{name:"Testar conexão"}));
+  expect(await screen.findByText("Profissional: Comercial")).toBeVisible();
   expect(screen.getByText("178900000000002")).toBeVisible();
   expect(mock.invoke).toHaveBeenCalledWith("test-instagram-connection",{body:{target_user_id:"owner",social_account_id:"profile"}});
  });
  it("shows the saved account type right after connecting, without a test",()=>{
   mock.accountType="MEDIA_CREATOR";renderCard(true);
-  expect(screen.getByText("Professional: Creator")).toBeVisible();
+  expect(screen.getByText("Profissional: Criador de Conteúdo")).toBeVisible();
   expect(mock.invoke).not.toHaveBeenCalled();
  });
  it("keeps ordinary users in Portuguese",()=>{
@@ -62,7 +62,7 @@ describe("Isolated administrator review locale",()=>{
  });
  it("does not invent a username or display an expired account as connected",()=>{
   mock.expired=true;mock.username=null;renderCard(true);
-  expect(screen.getByText(/Connection status: Reconnect required/)).toBeVisible();
+  expect(screen.getByText(/Status da conexão: Reconexão necessária/)).toBeVisible();
   expect(screen.queryByText("@178900000000001")).not.toBeInTheDocument();
  });
 });
@@ -96,8 +96,8 @@ describe("Photo feed publishing UI",()=>{
  });
 });
 
-test("tester accounts retain English only in Integrations and see Studio in Portuguese",()=>{
-  expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:true}),"/integracoes")).toBe("en");
+test("tester and regular accounts see Integrations and Studio in Portuguese",()=>{
+  expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:true}),"/integracoes")).toBe("pt-BR");
   expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:true}),"/estudio/calendario")).toBe("pt-BR");
   expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:false}),"/integracoes")).toBe("pt-BR");
 });

@@ -104,7 +104,7 @@ const InstagramCard = () => {
             </div>
             <dl className="grid gap-1 text-xs text-muted-foreground">
               <div><dt className="inline font-medium">{t("Nome de usuário")}: </dt><dd className="inline">{username ? `@${username}` : t("Nome de usuário indisponível")}</dd></div>
-              <div><dt className="inline font-medium">{t("Instagram Account ID")}: </dt><dd className="inline break-all font-mono">{instagramId || t("Não informado pelo Instagram")}</dd></div>
+              <div><dt className="inline font-medium">{t("ID da conta do Instagram")}: </dt><dd className="inline break-all font-mono">{instagramId || t("Não informado pelo Instagram")}</dd></div>
               <div><dt className="inline font-medium">{t("Tipo de conta")}: </dt><dd className="inline">{typeLabel}</dd></div>
             </dl>
             <div className="flex flex-wrap justify-end gap-2">
