@@ -136,3 +136,8 @@ da implantação e da demonstração acima.
 156 testes passaram. TypeScript e build passaram. A migração foi aplicada duas
 vezes em PostgreSQL temporário com um post existente e preservou owner, status e
 media ID, deixando apenas a nova coluna como NULL. Nenhum dado real foi alterado.
+
+
+## Idioma do Estúdio
+
+O Estúdio IA e todas as suas subpáginas voltaram ao português para administradores, testers e clientes. A seleção de idioma em `ReviewLocale.tsx` mantém inglês apenas em Integrações para os papéis de revisão. Sem alterações em autenticação, permissões ou publicação.

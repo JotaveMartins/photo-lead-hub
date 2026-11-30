@@ -25,8 +25,10 @@ afterEach(cleanup);
 const renderCard=(admin:boolean)=>render(<QueryClientProvider client={new QueryClient()}><ReviewLocaleProvider locale={reviewLocaleFor(admin,"/integracoes")}><InstagramCard /></ReviewLocaleProvider></QueryClientProvider>);
 
 describe("Isolated administrator review locale",()=>{
- it("enables English only for admins in the two requested areas",()=>{
-  for(const path of ["/integracoes","/estudio","/estudio/novo","/estudio/project","/estudio/calendario"]){expect(reviewLocaleFor(true,path)).toBe("en");expect(reviewLocaleFor(false,path)).toBe("pt-BR");}
+ it("keeps Studio and its subpages in Portuguese for every role",()=>{
+  expect(reviewLocaleFor(true,"/integracoes")).toBe("en");
+  expect(reviewLocaleFor(false,"/integracoes")).toBe("pt-BR");
+  for(const path of ["/estudio","/estudio/novo","/estudio/project","/estudio/calendario"]){expect(reviewLocaleFor(true,path)).toBe("pt-BR");expect(reviewLocaleFor(false,path)).toBe("pt-BR");}
   for(const path of ["/leads","/admin","/estudio-other","/integracoes/other"]){expect(reviewLocaleFor(true,path)).toBe("pt-BR");}
  });
  it("preserves Portuguese and unknown user/provider content",()=>{
@@ -94,8 +96,8 @@ describe("Photo feed publishing UI",()=>{
  });
 });
 
-test("tester accounts see the review areas in English, regular clients do not",()=>{
+test("tester accounts retain English only in Integrations and see Studio in Portuguese",()=>{
   expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:true}),"/integracoes")).toBe("en");
-  expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:true}),"/estudio/calendario")).toBe("en");
+  expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:true}),"/estudio/calendario")).toBe("pt-BR");
   expect(reviewLocaleFor(seesReviewEnglish({isAdmin:false,isTester:false}),"/integracoes")).toBe("pt-BR");
 });
