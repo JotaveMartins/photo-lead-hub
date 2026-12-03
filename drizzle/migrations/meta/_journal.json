@@ -176,6 +176,13 @@
       "when": 1795463193283,
       "tag": "0024_restrict_webhook_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796299301678,
+      "tag": "0025_fix_reorder_pipeline_stages",
+      "breakpoints": true
     }
   ]
 }
