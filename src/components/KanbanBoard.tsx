@@ -9,7 +9,7 @@ import { useLeadUnreadCounts } from "@/hooks/useInbox";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useSearchParams } from "react-router-dom";
 import LeadFiltersBar from "@/components/leads/LeadFiltersBar";
-import { applyLeadFilters, filtersFromSearchParams, loadSavedViews, sortLeads, storeSavedViews, writeFiltersToSearchParams, type LeadFilters, type SavedView } from "@/lib/leadFilters";
+import { applyLeadFilters, filtersFromSearchParams, leadCampaignOptions, loadSavedViews, sortLeads, storeSavedViews, writeFiltersToSearchParams, type LeadFilters, type SavedView } from "@/lib/leadFilters";
 import { LEAD_ORIGINS, PAID_TRAFFIC_SUBCHANNELS } from "@/lib/leadOrigins";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -364,6 +364,7 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
             onChange={setFilters}
             origemOptions={LEAD_ORIGINS}
             subcanalOptions={PAID_TRAFFIC_SUBCHANNELS}
+            campanhaOptions={leadCampaignOptions(leads)}
             interesseOptions={interesseOptions}
             views={savedViews}
             onSaveView={(name) => updateViews([...savedViews.filter((v) => v.name !== name), { name, filters }])}

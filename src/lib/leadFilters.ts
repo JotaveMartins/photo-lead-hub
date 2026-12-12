@@ -14,6 +14,7 @@ export interface LeadFilters {
   busca: string;
   origens: string[];
   subcanais: string[];
+  campanhas: string[];
   interesses: string[];
   evento: EventoPeriodo;
   valor: FaixaValor;
@@ -27,6 +28,7 @@ export const EMPTY_FILTERS: LeadFilters = {
   busca: "",
   origens: [],
   subcanais: [],
+  campanhas: [],
   interesses: [],
   evento: "all",
   valor: "all",
@@ -152,6 +154,10 @@ export function applyLeadFilters<T extends FilterableLead>(leads: T[], f: LeadFi
     }
     if (f.origens.length && !f.origens.includes(lead.origem ?? "")) return false;
     if (f.subcanais.length && !f.subcanais.includes(lead.subcanal ?? "")) return false;
+    if (f.campanhas.length) {
+      const c = normalizeText(lead.campanha);
+      if (!c || !f.campanhas.some((sel) => normalizeText(sel) === c)) return false;
+    }
     if (f.interesses.length && !f.interesses.includes(lead.interesse ?? "")) return false;
     if (!matchesEvento(lead.data_evento, f.evento, now)) return false;
     if (!matchesValor(lead.valor, f.valor)) return false;
@@ -166,6 +172,16 @@ export function applyLeadFilters<T extends FilterableLead>(leads: T[], f: LeadFi
     }
     return true;
   });
+}
+
+// Opções de campanha: nomes livres já usados pelos leads, sem duplicatas e sem vazios.
+export function leadCampaignOptions<T extends FilterableLead>(leads: T[]): string[] {
+  const seen = new Set<string>();
+  leads.forEach((l) => {
+    const c = (l.campanha ?? "").trim();
+    if (c) seen.add(c);
+  });
+  return [...seen].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
 export function sortLeads<T extends FilterableLead>(leads: T[], ordem: OrdemLeads, tasks: FilterableTask[]): T[] {
@@ -187,7 +203,7 @@ export function sortLeads<T extends FilterableLead>(leads: T[], ordem: OrdemLead
 
 // Quantos filtros do painel estão ativos (busca e ordem não contam).
 export function countActiveFilters(f: LeadFilters) {
-  return f.origens.length + f.subcanais.length + f.interesses.length +
+  return f.origens.length + f.subcanais.length + f.campanhas.length + f.interesses.length +
     [f.evento, f.valor, f.tarefa, f.resposta, f.entrada].filter((v) => v !== "all").length;
 }
 
@@ -199,6 +215,7 @@ export function activeFilterChips(f: LeadFilters): FilterChip[] {
   const chips: FilterChip[] = [];
   f.origens.forEach((o) => chips.push({ key: `origem:${o}`, label: `Canal: ${o}`, remove: (x) => ({ ...x, origens: x.origens.filter((v) => v !== o) }) }));
   f.subcanais.forEach((o) => chips.push({ key: `subcanal:${o}`, label: `Subcanal: ${o}`, remove: (x) => ({ ...x, subcanais: x.subcanais.filter((v) => v !== o) }) }));
+  f.campanhas.forEach((o) => chips.push({ key: `campanha:${o}`, label: `Campanha: ${o}`, remove: (x) => ({ ...x, campanhas: x.campanhas.filter((v) => v !== o) }) }));
   f.interesses.forEach((o) => chips.push({ key: `interesse:${o}`, label: `Interesse: ${o}`, remove: (x) => ({ ...x, interesses: x.interesses.filter((v) => v !== o) }) }));
   if (f.evento !== "all") chips.push({ key: "evento", label: `Evento: ${labelOf(EVENTO_OPTIONS, f.evento)}`, remove: (x) => ({ ...x, evento: "all" }) });
   if (f.valor !== "all") chips.push({ key: "valor", label: `Valor: ${labelOf(VALOR_OPTIONS, f.valor)}`, remove: (x) => ({ ...x, valor: "all" }) });
@@ -209,7 +226,7 @@ export function activeFilterChips(f: LeadFilters): FilterChip[] {
 }
 
 // URL: só grava o que difere do padrão, para o link ficar curto.
-const PARAM = { busca: "q", origens: "origem", subcanais: "subcanal", interesses: "interesse", evento: "evento", valor: "valor", tarefa: "tarefa", resposta: "resposta", entrada: "entrada", ordem: "ordem" } as const;
+const PARAM = { busca: "q", origens: "origem", subcanais: "subcanal", campanhas: "campanha", interesses: "interesse", evento: "evento", valor: "valor", tarefa: "tarefa", resposta: "resposta", entrada: "entrada", ordem: "ordem" } as const;
 const LIST_SEP = "|";
 
 const pick = <V extends string>(raw: string | null, allowed: readonly V[], fallback: V): V =>
@@ -221,6 +238,7 @@ export function filtersFromSearchParams(params: URLSearchParams): LeadFilters {
     busca: params.get(PARAM.busca) ?? "",
     origens: list(PARAM.origens),
     subcanais: list(PARAM.subcanais),
+    campanhas: list(PARAM.campanhas),
     interesses: list(PARAM.interesses),
     evento: pick(params.get(PARAM.evento), ["all", ...EVENTO_OPTIONS.map((o) => o.value)], "all"),
     valor: pick(params.get(PARAM.valor), ["all", ...VALOR_OPTIONS.map((o) => o.value)], "all"),
@@ -237,6 +255,7 @@ export function writeFiltersToSearchParams(f: LeadFilters, base: URLSearchParams
   if (f.busca.trim()) next.set(PARAM.busca, f.busca);
   if (f.origens.length) next.set(PARAM.origens, f.origens.join(LIST_SEP));
   if (f.subcanais.length) next.set(PARAM.subcanais, f.subcanais.join(LIST_SEP));
+  if (f.campanhas.length) next.set(PARAM.campanhas, f.campanhas.join(LIST_SEP));
   if (f.interesses.length) next.set(PARAM.interesses, f.interesses.join(LIST_SEP));
   (["evento", "valor", "tarefa", "resposta", "entrada"] as const).forEach((k) => {
     if (f[k] !== "all") next.set(PARAM[k], f[k]);

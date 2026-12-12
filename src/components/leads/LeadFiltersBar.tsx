@@ -17,6 +17,7 @@ interface Props {
   onChange: (f: LeadFilters) => void;
   origemOptions: readonly string[];
   subcanalOptions: readonly string[];
+  campanhaOptions: readonly string[];
   interesseOptions: string[];
   views: SavedView[];
   onSaveView: (name: string) => void;
@@ -47,7 +48,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-const LeadFiltersBar = ({ filters, onChange, origemOptions, subcanalOptions, interesseOptions, views, onSaveView, onDeleteView, matchCount }: Props) => {
+const LeadFiltersBar = ({ filters, onChange, origemOptions, subcanalOptions, campanhaOptions, interesseOptions, views, onSaveView, onDeleteView, matchCount }: Props) => {
   const [panelOpen, setPanelOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [viewName, setViewName] = useState("");
@@ -194,6 +195,13 @@ const LeadFiltersBar = ({ filters, onChange, origemOptions, subcanalOptions, int
                 <OptionChip key={o} active={filters.subcanais.includes(o)} onClick={() => set({ subcanais: toggle(filters.subcanais, o) })}>{o}</OptionChip>
               ))}
             </Group>
+            {campanhaOptions.length > 0 && (
+              <Group title="Campanha">
+                {campanhaOptions.map((o) => (
+                  <OptionChip key={o} active={filters.campanhas.includes(o)} onClick={() => set({ campanhas: toggle(filters.campanhas, o) })}>{o}</OptionChip>
+                ))}
+              </Group>
+            )}
             <Group title="Tarefas">
               {TAREFA_OPTIONS.map((o) => (
                 <OptionChip key={o.value} active={filters.tarefa === o.value} onClick={() => single("tarefa", o.value)}>{o.label}</OptionChip>

@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Concluído
+- Filtro por campanha no kanban: grupo Campanha no painel de Filtros, chips, URL e visões salvas (v3.21.0)
 - Canal, subcanal e campanha em Leads e gatilhos da Inbox; Tráfego Pago com Meta Ads/Google Ads, filtros e webhook (v3.20.0)
 - Navegação de Equipamentos corrigida para abrir a página própria, com item e título ativos (v3.20.0)
 - Sprint 02 — Funil de Leads: relatórios migrados para pipeline_stages/lead_stage_history com paridade total (v3.10.0)

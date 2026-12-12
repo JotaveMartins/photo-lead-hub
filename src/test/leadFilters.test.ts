@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeFilterChips, applyLeadFilters, countActiveFilters, EMPTY_FILTERS, filtersFromSearchParams,
-  sortLeads, writeFiltersToSearchParams, type FilterableLead, type LeadFilters,
+  leadCampaignOptions, sortLeads, writeFiltersToSearchParams, type FilterableLead, type LeadFilters,
 } from "@/lib/leadFilters";
 
 const NOW = new Date(2026, 11, 12, 15, 0); // 12/12/2026 15h
@@ -38,6 +38,39 @@ describe("applyLeadFilters", () => {
     ];
     expect(run(leads, f({ subcanais: ["Meta Ads"] }))).toEqual(["meta"]);
     expect(run(leads, f({ subcanais: ["Google Ads"] }))).toEqual(["google"]);
+  });
+
+  it("campanha filtra por nome, ignora acento e maiúsculas, e descarta leads sem campanha", () => {
+    const leads = [
+      lead("a", { campanha: "Casamento João" }),
+      lead("b", { campanha: "casamento joao" }),
+      lead("c", { campanha: "Aniversário Ana" }),
+      lead("d"),
+    ];
+    expect(run(leads, f({ campanhas: ["Casamento João"] }))).toEqual(["a", "b"]);
+    expect(run(leads, f({ campanhas: ["Aniversário Ana", "Casamento João"] }))).toEqual(["a", "b", "c"]);
+  });
+
+  it("campanha junto com canal e subcanal", () => {
+    const leads = [
+      lead("meta_a", { origem: "Tráfego Pago", subcanal: "Meta Ads", campanha: "Noivas 2027" }),
+      lead("meta_b", { origem: "Tráfego Pago", subcanal: "Meta Ads", campanha: "Outra" }),
+      lead("google_a", { origem: "Tráfego Pago", subcanal: "Google Ads", campanha: "Noivas 2027" }),
+    ];
+    expect(run(leads, f({ campanhas: ["Noivas 2027"] }))).toEqual(["meta_a", "google_a"]);
+    expect(run(leads, f({ subcanais: ["Meta Ads"], campanhas: ["Noivas 2027"] }))).toEqual(["meta_a"]);
+  });
+
+  it("leadCampaignOptions lista campanhas usadas, sem duplicatas, sem vazias e em ordem", () => {
+    const leads = [
+      lead("a", { campanha: "Zzz Festa" }),
+      lead("b", { campanha: "  Casamento João  " }),
+      lead("c", { campanha: "Zzz Festa" }),
+      lead("d", { campanha: "   " }),
+      lead("e", { campanha: null }),
+      lead("f"),
+    ];
+    expect(leadCampaignOptions(leads)).toEqual(["Casamento João", "Zzz Festa"]);
   });
 
   it("data do evento", () => {
@@ -90,9 +123,10 @@ describe("sortLeads", () => {
 
 describe("URL e chips", () => {
   it("ida e volta pela URL preserva os filtros e outros parâmetros", () => {
-    const filters = f({ busca: "ana", origens: ["Instagram", "Tráfego Pago"], subcanais: ["Meta Ads"], evento: "proximos_90", valor: "acima_6000", ordem: "valor" });
+    const filters = f({ busca: "ana", origens: ["Instagram", "Tráfego Pago"], subcanais: ["Meta Ads"], campanhas: ["Noivas 2027", "Casamento João"], evento: "proximos_90", valor: "acima_6000", ordem: "valor" });
     const params = writeFiltersToSearchParams(filters, new URLSearchParams("open=123"));
     expect(params.get("open")).toBe("123");
+    expect(params.get("campanha")).toBe("Noivas 2027|Casamento João");
     expect(filtersFromSearchParams(params)).toEqual(filters);
   });
 
@@ -106,5 +140,13 @@ describe("URL e chips", () => {
     const chips = activeFilterChips(filters);
     expect(chips.map((c) => c.label)).toEqual(["Canal: Site", "Tarefa atrasada"]);
     expect(chips[0].remove(filters).origens).toEqual([]);
+  });
+
+  it("chip de campanha conta e remove sozinha", () => {
+    const filters = f({ campanhas: ["Noivas 2027", "Casamento João"] });
+    expect(countActiveFilters(filters)).toBe(2);
+    const chips = activeFilterChips(filters);
+    expect(chips.map((c) => c.label)).toEqual(["Campanha: Noivas 2027", "Campanha: Casamento João"]);
+    expect(chips[0].remove(filters).campanhas).toEqual(["Casamento João"]);
   });
 });
