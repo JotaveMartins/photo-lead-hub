@@ -723,7 +723,7 @@ Deno.serve(async (req) => {
             fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ai-reply`, {
               method: "POST",
               headers: {
-                "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+                "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
                 "Content-Type": "application/json"
               },
               body: JSON.stringify({ conversation_id: conversation.id })
