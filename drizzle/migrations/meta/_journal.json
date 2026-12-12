@@ -183,6 +183,27 @@
       "when": 1796299301678,
       "tag": "0025_fix_reorder_pipeline_stages",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797115850678,
+      "tag": "0026_inbox_trigger_origin",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797115859156,
+      "tag": "0027_business_segment_and_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797115868347,
+      "tag": "0028_equipamentos",
+      "breakpoints": true
     }
   ]
 }
