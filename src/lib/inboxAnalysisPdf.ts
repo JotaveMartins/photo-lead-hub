@@ -1,6 +1,7 @@
 import type { InboxAnalysisResult } from "./inboxAnalysis";
 import regularFontUrl from "@/assets/fonts/DejaVuSans-Latin.ttf?url";
 import boldFontUrl from "@/assets/fonts/DejaVuSans-Bold-Latin.ttf?url";
+import { BRAND } from "@/lib/brand";
 
 async function loadFont(url: string) {
   const response = await fetch(url);
@@ -21,7 +22,7 @@ export async function createInboxAnalysisPdf(result: InboxAnalysisResult) {
   doc.addFileToVFS("Report-Bold.ttf", boldFont);
   doc.addFont("Report-Regular.ttf", "Report", "normal");
   doc.addFont("Report-Bold.ttf", "Report", "bold");
-  doc.setProperties({ title: "Análise de atendimento", author: "CRM | Hub do Fotógrafo" });
+  doc.setProperties({ title: "Análise de atendimento", author: BRAND.fullName });
   const margin = 18, width = 174, bottom = 274;
   let y = 24;
   const printable = (text: string) => text.normalize("NFC")

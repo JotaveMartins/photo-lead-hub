@@ -181,7 +181,7 @@ const ContratoInfoModal = ({ open, lead, onConfirm, onCancel }: ContratoInfoModa
                 <Input
                   value={form.tipo_servico}
                   onChange={(e) => set("tipo_servico", e.target.value)}
-                  placeholder="Ex: Casamento, 15 Anos, Ensaio..."
+                  placeholder="Ex: Casamento, Formatura, Corporativo..."
                   className="bg-muted border-border h-8 text-sm"
                 />
               </div>

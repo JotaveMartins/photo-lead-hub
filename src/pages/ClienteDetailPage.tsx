@@ -530,7 +530,7 @@ const ClienteDetailPage = () => {
               <div className="flex items-end gap-2 flex-wrap">
                 <div className="flex-1 min-w-[200px] space-y-1">
                   <label className="text-xs text-muted-foreground">Nova tarefa</label>
-                  <Input value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="Ex: Procurar equipe para o casamento" className="bg-muted border-border" />
+                  <Input value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="Ex: Confirmar equipe do evento" className="bg-muted border-border" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">Data</label>

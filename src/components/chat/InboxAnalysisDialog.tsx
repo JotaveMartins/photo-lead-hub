@@ -70,7 +70,7 @@ const InboxAnalysisDialog = ({ initialMessage = "" }: { initialMessage?: string 
           <div className="space-y-2">
             <Label htmlFor="analysis-entry-message">Primeira mensagem recebida</Label>
             <Textarea id="analysis-entry-message" value={entryMessage} maxLength={1000} disabled={busy}
-              placeholder="Olá! Vim pelo anúncio e quero saber mais sobre o ensaio de natal."
+              placeholder="Olá! Vim pelo anúncio e quero um orçamento para o meu evento."
               onChange={(event) => setEntryMessage(event.target.value)} rows={4} />
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">A busca compara a mensagem inicial completa, ignorando maiúsculas e espaços repetidos. Inclui conversas abertas e encerradas. Se houver menos de 20, usa as disponíveis.</p>
