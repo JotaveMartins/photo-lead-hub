@@ -30,6 +30,7 @@ import ClientesPage from "./pages/ClientesPage";
 import ClienteDetailPage from "./pages/ClienteDetailPage";
 import CatalogoPage from "./pages/CatalogoPage";
 import AgendaPage from "./pages/AgendaPage";
+import EquipamentosPage from "./pages/EquipamentosPage";
 import AnunciosPage from "./pages/AnunciosPage";
 import InboxPage from "./pages/InboxPage";
 import ContratosPage from "./pages/ContratosPage";
@@ -147,6 +148,7 @@ const AppRoutes = () => {
         <Route path="/servicos" element={<Navigate to="/catalogo?tab=servicos" replace />} />
         <Route path="/pacotes" element={<Navigate to="/catalogo?tab=pacotes" replace />} />
         <Route path="/agenda" element={<AgendaPage />} />
+        <Route path="/equipamentos" element={<EquipamentosPage />} />
         <Route path="/clientes" element={<ClientesPage />} />
         <Route path="/clientes/:id" element={<ClienteDetailPage />} />
         <Route path="/entregas" element={<EntregasPage />} />
