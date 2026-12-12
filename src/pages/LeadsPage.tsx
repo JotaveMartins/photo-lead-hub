@@ -37,7 +37,11 @@ const LeadsPage = () => {
       const lead = leads.find((l) => l.id === openId);
       if (lead) {
         setSelectedLead(lead);
-        setSearchParams({}, { replace: true });
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("open");
+          return next;
+        }, { replace: true });
       }
     }
   }, [searchParams, leads, setSearchParams]);
