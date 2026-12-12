@@ -843,7 +843,7 @@ const LeadDetailDrawer = ({ lead: leadProp, open, onOpenChange }: LeadDetailDraw
             {currentStage?.stage_role === "lost" && (
               <div className="space-y-3 pt-2 border-t border-border">
                 <InlineSelectField label="Motivo da Perda" value={lead.motivo_perda || ""}
-                  options={["Sem orçamento disponível", "Fechou com outro fotógrafo", "Sem resposta", "Cancelou ou adiou o evento", "Data indisponível", "Lead desqualificado", "Outro"]}
+                  options={["Sem orçamento disponível", "Fechou com outro fornecedor", "Sem resposta", "Cancelou ou adiou o evento", "Data indisponível", "Lead desqualificado", "Outro"]}
                   onSave={(v) => handleFieldSave("motivo_perda", v)} />
                 <InlineField label="Observação da Perda" value={(lead as any).observacao_perda || ""} displayValue={(lead as any).observacao_perda || ""}
                   onSave={(v) => handleFieldSave("observacao_perda", v || null)} />

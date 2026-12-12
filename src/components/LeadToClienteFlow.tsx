@@ -335,7 +335,7 @@ const LeadToClienteFlow = ({ lead, open, onClose, onCancel, onConfirm }: LeadToC
                 <Input
                   value={eventoTitulo}
                   onChange={(e) => setEventoTitulo(e.target.value)}
-                  placeholder="Ex: Casamento João & Maria"
+                  placeholder="Ex: Formatura Medicina 2026"
                   className="bg-muted border-border"
                 />
               </div>

@@ -60,7 +60,7 @@ const TeamMemberModal = ({ open, onOpenChange, member, onCreated }: Props) => {
           </div>
           <div className="space-y-2">
             <Label>Função (opcional)</Label>
-            <Input value={funcao} onChange={(e) => setFuncao(e.target.value)} placeholder="Ex: 2º fotógrafo, filmmaker" className="bg-muted border-border" />
+            <Input value={funcao} onChange={(e) => setFuncao(e.target.value)} placeholder="Ex: operador, montador, recepcionista" className="bg-muted border-border" />
           </div>
           <div className="flex gap-3 pt-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>Cancelar</Button>

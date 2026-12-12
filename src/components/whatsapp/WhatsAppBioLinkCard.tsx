@@ -53,7 +53,7 @@ export default function WhatsAppBioLinkCard({ instances }: Props) {
   const normalizedSlug = normalizeBioSlug(slug);
   const save = async () => {
     const normalized = normalizeBioPhone(phone);
-    if (!validBioSlug(normalizedSlug)) { toast.error("Use um nome com 3 a 50 caracteres, como flavio-fotografia."); return; }
+    if (!validBioSlug(normalizedSlug)) { toast.error("Use um nome com 3 a 50 caracteres, como minha-empresa."); return; }
     if (!validBioPhone(normalized)) { toast.error("Informe um telefone válido com DDD. Para outros países, inclua + e o DDI."); return; }
     if (!message.trim() || message.length > 2000) { toast.error("Escreva uma mensagem de até 2.000 caracteres."); return; }
     if (!userId) return;
