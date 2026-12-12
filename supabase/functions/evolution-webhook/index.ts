@@ -651,13 +651,15 @@ Deno.serve(async (req) => {
         //    lead vinculado (não existe um lead com esse número).
         const { data: triggers } = await supabase
           .from("inbox_triggers")
-          .select("keyword")
+          .select("keyword, origem")
           .eq("user_id", userId)
           .eq("active", true);
 
-        const hasTrigger = triggers?.some(t => content.toLowerCase().includes(t.keyword.toLowerCase()));
+        // Se mais de uma frase bater, vale a mais longa (a mais específica).
+        const lowerContent = content.toLowerCase();
+        const matchedTrigger = (triggers ?? []).filter(t => t.keyword && lowerContent.includes(t.keyword.toLowerCase())).sort((a, b) => b.keyword.length - a.keyword.length)[0];
 
-        if (hasTrigger && !conversation.lead_id) {
+        if (matchedTrigger && !conversation.lead_id) {
           // Today's date in São Paulo timezone (YYYY-MM-DD)
           const todaySP = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
           const { data: lead } = await supabase
@@ -666,7 +668,7 @@ Deno.serve(async (req) => {
               nome: conversation.contact_name || `Lead ${whatsapp}`,
               whatsapp: whatsapp,
               status: "Novo Lead",
-              origem: "Tráfego Pago",
+              origem: matchedTrigger.origem || "Tráfego Pago",
               data_contato: todaySP,
               user_id: userId,
               created_via: "inbox_auto"
