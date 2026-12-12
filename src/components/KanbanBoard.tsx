@@ -1,6 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { useInteresseOptions } from "@/hooks/useInteresseOptions";
-import SearchSelect from "@/components/SearchSelect";
 import { useLeads, useUpdateLead, useDeleteLead } from "@/hooks/useLeads";
 import { useAllPendingTasks, type LeadTask } from "@/hooks/useLeadTasks";
 import { useCreateFollowUpTask } from "@/hooks/useLeadTasks";
@@ -8,7 +7,11 @@ import { useAiActive } from "@/hooks/useAiActive";
 import { useLeadUnreadCounts } from "@/hooks/useInbox";
  import { Phone, Calendar, GripVertical, Filter, DollarSign, ChevronRight, Trash2, Bot } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { SearchInput } from "@/components/ui/search-input";
+import { useSearchParams } from "react-router-dom";
+import LeadFiltersBar from "@/components/leads/LeadFiltersBar";
+import { applyLeadFilters, filtersFromSearchParams, loadSavedViews, sortLeads, storeSavedViews, writeFiltersToSearchParams, type LeadFilters, type SavedView } from "@/lib/leadFilters";
+import { LEAD_ORIGINS } from "@/lib/leadOrigins";
+import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import RequiredFieldsModal from "@/components/RequiredFieldsModal";
@@ -29,10 +32,6 @@ import { pipelineStageColorClass, isTerminalStage, type PipelineStage } from "@/
 
 type Lead = Database["public"]["Tables"]["leads"]["Row"];
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
-
-const ORIGEM_OPTIONS = [
-  "Instagram", "Facebook", "Google", "Tráfego Pago", "Indicação", "Site", "WhatsApp", "Evento", "Outro"
-];
 
 interface KanbanBoardProps {
   onLeadClick: (lead: Lead) => void;
@@ -74,10 +73,13 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | "DELETE" | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [origemFilter, setOrigemFilter] = useState<string>("all");
-  const [interesseFilter, setInteresseFilter] = useState<string>("all");
-  const [tarefaFilter, setTarefaFilter] = useState<"all" | "overdue" | "none">("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = useMemo(() => filtersFromSearchParams(searchParams), [searchParams]);
+  const setFilters = (f: LeadFilters) => setSearchParams((prev) => writeFiltersToSearchParams(f, prev), { replace: true });
+  const effectiveUserId = useEffectiveUserId();
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  useEffect(() => { setSavedViews(loadSavedViews(effectiveUserId)); }, [effectiveUserId]);
+  const updateViews = (views: SavedView[]) => { setSavedViews(views); storeSavedViews(effectiveUserId, views); };
 
   const [statusFilter, setStatusFilter] = useState<"open" | "won" | "lost">("open");
   const [requiredFieldsLead, setRequiredFieldsLead] = useState<Lead | null>(null);
@@ -180,22 +182,10 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
     };
   }, [queryClient]);
 
-  const filteredLeads = useMemo(() => {
-    const q = normalizeText(searchQuery);
-    return leads.filter((lead) => {
-      const matchesSearch = !q ||
-        normalizeText(lead.nome).includes(q) ||
-        normalizeText(lead.whatsapp).includes(q);
-      const matchesOrigem = origemFilter === "all" || lead.origem === origemFilter;
-      const matchesInteresse = interesseFilter === "all" || lead.interesse === interesseFilter;
-      let matchesTarefa = true;
-      if (tarefaFilter !== "all") {
-        const st = getLeadTaskStatus(lead.id, pendingTasks);
-        matchesTarefa = tarefaFilter === "overdue" ? st === "overdue" : st === "none";
-      }
-      return matchesSearch && matchesOrigem && matchesInteresse && matchesTarefa;
-    });
-  }, [leads, searchQuery, origemFilter, interesseFilter, tarefaFilter, pendingTasks]);
+  const filteredLeads = useMemo(
+    () => applyLeadFilters(leads, filters, { tasks: pendingTasks, unreadByLead }),
+    [leads, filters, pendingTasks, unreadByLead],
+  );
 
 
   const getColumnValue = (stageId: string) => {
@@ -351,6 +341,15 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
     return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   };
 
+  const visibleColumns = statusFilter === "open"
+    ? openStages.filter((s) => s.legacy_status !== "Triagem Feita" || aiActive)
+    : statusFilter === "won"
+    ? (wonStage ? [wonStage] : [])
+    : (lostStage ? [lostStage] : []);
+  const visibleStageIds = new Set(visibleColumns.map((c) => c.id));
+  const visibleLeads = filteredLeads.filter((l) => l.stage_id && visibleStageIds.has(l.stage_id));
+  const visibleTotal = visibleLeads.reduce((sum, l) => sum + (l.valor || 0), 0);
+
   if (isLoading) {
     return <div className="text-center text-muted-foreground py-8">Carregando...</div>;
   }
@@ -358,51 +357,26 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
   return (
     <div className="flex flex-col gap-4">
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <SearchInput
-          containerClassName="flex-1 max-w-sm"
-          placeholder="Buscar leads..."
-          value={searchQuery}
-          onValueChange={setSearchQuery}
-          className="bg-muted border-border h-9"
-        />
-        <div className="w-[180px]">
-          <SearchSelect
-            value={origemFilter === "all" ? "" : origemFilter}
-            onChange={(v) => setOrigemFilter(v || "all")}
-            options={ORIGEM_OPTIONS.map((o) => ({ value: o, label: o }))}
-            placeholder="Todas origens"
-            emptyLabel="Todas origens"
-            allowEmpty
+      <div className="flex flex-col lg:flex-row lg:items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <LeadFiltersBar
+            filters={filters}
+            onChange={setFilters}
+            origemOptions={LEAD_ORIGINS}
+            interesseOptions={interesseOptions}
+            views={savedViews}
+            onSaveView={(name) => updateViews([...savedViews.filter((v) => v.name !== name), { name, filters }])}
+            onDeleteView={(name) => updateViews(savedViews.filter((v) => v.name !== name))}
+            matchCount={visibleLeads.length}
           />
+          <p className="mt-2 text-xs text-muted-foreground">
+            {visibleLeads.length} {visibleLeads.length === 1 ? "lead exibido" : "leads exibidos"}
+            {visibleTotal > 0 ? ` · ${formatCurrency(visibleTotal)}` : ""}
+          </p>
         </div>
-        <div className="w-[180px]">
-          <SearchSelect
-            value={interesseFilter === "all" ? "" : interesseFilter}
-            onChange={(v) => setInteresseFilter(v || "all")}
-            options={interesseOptions.map((o) => ({ value: o, label: o }))}
-            placeholder="Todos interesses"
-            emptyLabel="Todos interesses"
-            allowEmpty
-          />
-        </div>
-        <div className="w-[190px]">
-          <SearchSelect
-            value={tarefaFilter === "all" ? "" : tarefaFilter}
-            onChange={(v) => setTarefaFilter((v || "all") as "all" | "overdue" | "none")}
-            options={[
-              { value: "overdue", label: "Com tarefas atrasadas" },
-              { value: "none", label: "Sem tarefas" },
-            ]}
-            placeholder="Todas as tarefas"
-            emptyLabel="Todas as tarefas"
-            allowEmpty
-          />
-        </div>
-
 
         {/* Status filter — pinned to the right */}
-        <div className="sm:ml-auto flex bg-muted rounded-lg p-1 h-9">
+        <div className="flex bg-muted rounded-lg p-1 h-9 self-start">
           {([
             { key: "open", label: "Em aberto" },
             { key: "won", label: "Ganhos" },
@@ -429,23 +403,9 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
         ref={boardRef}
         className="flex gap-3 overflow-x-auto overflow-y-visible pb-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
       >
-        {(statusFilter === "open"
-          ? openStages.filter((s) => s.legacy_status !== "Triagem Feita" || aiActive)
-          : statusFilter === "won"
-          ? (wonStage ? [wonStage] : [])
-          : (lostStage ? [lostStage] : [])
-        ).map((col) => {
+        {visibleColumns.map((col) => {
           const columnLeadsUnsorted = filteredLeads.filter((l) => l.stage_id === col.id);
-          const getNextTaskTime = (leadId: string): number => {
-            const ts = pendingTasks
-              .filter((t) => t.lead_id === leadId)
-              .map((t) => parseLocalDate(t.due_date).getTime());
-            if (ts.length === 0) return Number.POSITIVE_INFINITY;
-            return Math.min(...ts);
-          };
-          const columnLeads = [...columnLeadsUnsorted].sort(
-            (a, b) => getNextTaskTime(a.id) - getNextTaskTime(b.id)
-          );
+          const columnLeads = sortLeads(columnLeadsUnsorted, filters.ordem, pendingTasks);
           const isDragOver = dragOverColumn === col.id;
           const totalValue = getColumnValue(col.id);
 
