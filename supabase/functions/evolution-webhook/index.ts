@@ -657,9 +657,7 @@ Deno.serve(async (req) => {
 
         // Se mais de uma frase bater, vale a mais longa (a mais específica).
         const lowerContent = content.toLowerCase();
-        const matchedTrigger = (triggers ?? [])
-          .filter(t => t.keyword && lowerContent.includes(t.keyword.toLowerCase()))
-          .sort((a, b) => b.keyword.length - a.keyword.length)[0];
+        const matchedTrigger = (triggers ?? []).filter(t => t.keyword && lowerContent.includes(t.keyword.toLowerCase())).sort((a, b) => b.keyword.length - a.keyword.length)[0];
 
         if (matchedTrigger && !conversation.lead_id) {
           // Today's date in São Paulo timezone (YYYY-MM-DD)
