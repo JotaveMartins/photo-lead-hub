@@ -23,6 +23,7 @@ import {
   Home,
   ChevronDown,
   Sparkles,
+  Boxes,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import logo from "@/assets/logo.png";
@@ -60,6 +61,7 @@ const clientesItems: MenuItem[] = [
   { id: 'clientes', label: 'Clientes', icon: UserCheck },
   { id: 'entregas', label: 'Entregas', icon: Package },
   { id: 'agenda', label: 'Agenda', icon: Calendar },
+  { id: 'equipamentos', label: 'Equipamentos', icon: Boxes },
   { id: 'contratos', label: 'Contratos', icon: FileText },
   { id: 'catalogo', label: 'Catálogo', icon: Wrench },
 ];
