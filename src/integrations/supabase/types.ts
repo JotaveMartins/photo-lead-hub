@@ -706,107 +706,6 @@ export type Database = {
           },
         ]
       }
-      equipamento_alocacoes: {
-        Row: {
-          created_at: string
-          equipamento_id: string
-          event_id: string | null
-          fim: string
-          id: string
-          inicio: string
-          observacoes: string | null
-          quantidade: number
-          situacao: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          equipamento_id: string
-          event_id?: string | null
-          fim: string
-          id?: string
-          inicio: string
-          observacoes?: string | null
-          quantidade?: number
-          situacao?: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          equipamento_id?: string
-          event_id?: string | null
-          fim?: string
-          id?: string
-          inicio?: string
-          observacoes?: string | null
-          quantidade?: number
-          situacao?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "equipamento_alocacoes_equipamento_id_fkey"
-            columns: ["equipamento_id"]
-            isOneToOne: false
-            referencedRelation: "equipamentos"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "equipamento_alocacoes_event_id_fkey"
-            columns: ["event_id"]
-            isOneToOne: false
-            referencedRelation: "events"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      equipamentos: {
-        Row: {
-          ativo: boolean
-          categoria: string | null
-          created_at: string
-          deleted_at: string | null
-          desmontagem_min: number
-          id: string
-          montagem_min: number
-          nome: string
-          observacoes: string | null
-          quantidade: number
-          updated_at: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          ativo?: boolean
-          categoria?: string | null
-          created_at?: string
-          deleted_at?: string | null
-          desmontagem_min?: number
-          id?: string
-          montagem_min?: number
-          nome: string
-          observacoes?: string | null
-          quantidade?: number
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          ativo?: boolean
-          categoria?: string | null
-          created_at?: string
-          deleted_at?: string | null
-          desmontagem_min?: number
-          id?: string
-          montagem_min?: number
-          nome?: string
-          observacoes?: string | null
-          quantidade?: number
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: []
-      }
       entregas: {
         Row: {
           cliente_id: string | null
@@ -1550,7 +1449,6 @@ export type Database = {
           created_at: string
           id: string
           keyword: string
-          origem: string | null
           user_id: string
         }
         ComputedFields: never
@@ -1559,7 +1457,6 @@ export type Database = {
           created_at?: string
           id?: string
           keyword: string
-          origem?: string | null
           user_id: string
         }
         Update: {
@@ -1567,7 +1464,6 @@ export type Database = {
           created_at?: string
           id?: string
           keyword?: string
-          origem?: string | null
           user_id?: string
         }
         Relationships: []
@@ -2348,13 +2244,11 @@ export type Database = {
           meta_ad_account_id: string | null
           nome: string
           plano_basico: boolean
-          segmento: string | null
           senha: string | null
           storage_limit_bytes: number
           storage_used_bytes: number
           ultimo_acesso: string | null
           updated_at: string
-          usa_entregas: boolean | null
           user_id: string
         }
         ComputedFields: never
@@ -2372,13 +2266,11 @@ export type Database = {
           meta_ad_account_id?: string | null
           nome: string
           plano_basico?: boolean
-          segmento?: string | null
           senha?: string | null
           storage_limit_bytes?: number
           storage_used_bytes?: number
           ultimo_acesso?: string | null
           updated_at?: string
-          usa_entregas?: boolean | null
           user_id: string
         }
         Update: {
@@ -2395,13 +2287,11 @@ export type Database = {
           meta_ad_account_id?: string | null
           nome?: string
           plano_basico?: boolean
-          segmento?: string | null
           senha?: string | null
           storage_limit_bytes?: number
           storage_used_bytes?: number
           ultimo_acesso?: string | null
           updated_at?: string
-          usa_entregas?: boolean | null
           user_id?: string
         }
         Relationships: []
@@ -2521,10 +2411,8 @@ export type Database = {
           custo_interno: number | null
           deleted_at: string | null
           descricao: string | null
-          duracao_horas: number | null
           id: string
           nome: string
-          unidade_cobranca: string
           updated_at: string
           user_id: string
           valor_base: number
@@ -2537,10 +2425,8 @@ export type Database = {
           custo_interno?: number | null
           deleted_at?: string | null
           descricao?: string | null
-          duracao_horas?: number | null
           id?: string
           nome: string
-          unidade_cobranca?: string
           updated_at?: string
           user_id: string
           valor_base?: number
@@ -2552,10 +2438,8 @@ export type Database = {
           custo_interno?: number | null
           deleted_at?: string | null
           descricao?: string | null
-          duracao_horas?: number | null
           id?: string
           nome?: string
-          unidade_cobranca?: string
           updated_at?: string
           user_id?: string
           valor_base?: number
@@ -2909,17 +2793,6 @@ export type Database = {
       ensure_default_pipeline_stages: {
         Args: { _user_id: string }
         Returns: undefined
-      }
-      equipamentos_disponiveis: {
-        Args: { _fim: string; _inicio: string; _user_id: string }
-        Returns: {
-          categoria: string
-          disponivel: number
-          em_uso: number
-          equipamento_id: string
-          nome: string
-          quantidade: number
-        }[]
       }
       finalize_gallery_selection: {
         Args: { _gallery_id: string }
