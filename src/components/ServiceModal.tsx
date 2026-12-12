@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateService, useUpdateService, type Service } from "@/hooks/useServices";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BILLING_UNITS } from "@/lib/businessSegments";
 
 interface ServiceModalProps {
   open: boolean;
@@ -17,6 +19,8 @@ const ServiceModal = ({ open, onOpenChange, service, onCreated }: ServiceModalPr
   const [nome, setNome] = useState("");
   const [valorBase, setValorBase] = useState("");
   const [custoInterno, setCustoInterno] = useState("");
+  const [unidade, setUnidade] = useState("evento");
+  const [duracao, setDuracao] = useState("");
 
   const createService = useCreateService();
   const updateService = useUpdateService();
@@ -26,10 +30,14 @@ const ServiceModal = ({ open, onOpenChange, service, onCreated }: ServiceModalPr
       setNome(service.nome);
       setValorBase(service.valor_base.toString());
       setCustoInterno(service.custo_interno?.toString() || "");
+      setUnidade(service.unidade_cobranca || "evento");
+      setDuracao(service.duracao_horas?.toString() || "");
     } else {
       setNome("");
       setValorBase("");
       setCustoInterno("");
+      setUnidade("evento");
+      setDuracao("");
     }
   }, [service, open]);
 
@@ -41,6 +49,8 @@ const ServiceModal = ({ open, onOpenChange, service, onCreated }: ServiceModalPr
       categoria: "",
       valor_base: parseFloat(valorBase) || 0,
       custo_interno: custoInterno ? parseFloat(custoInterno) : null,
+      unidade_cobranca: unidade,
+      duracao_horas: duracao ? parseFloat(duracao) : null,
       ativo: true,
     };
 
@@ -74,17 +84,49 @@ const ServiceModal = ({ open, onOpenChange, service, onCreated }: ServiceModalPr
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="service-valor">Valor (R$) *</Label>
+              <Input
+                id="service-valor"
+                type="number"
+                step="0.01"
+                value={valorBase}
+                onChange={(e) => setValorBase(e.target.value)}
+                placeholder="0,00"
+                className="bg-muted border-border"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="service-unidade">Cobrança</Label>
+              <Select value={unidade} onValueChange={setUnidade}>
+                <SelectTrigger id="service-unidade" className="bg-muted border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BILLING_UNITS.map((u) => (
+                    <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
           <div className="space-y-2">
-            <Label>Valor (R$) *</Label>
+            <Label htmlFor="service-duracao">Duração padrão (horas) <span className="text-muted-foreground text-xs">opcional</span></Label>
             <Input
+              id="service-duracao"
               type="number"
-              step="0.01"
-              value={valorBase}
-              onChange={(e) => setValorBase(e.target.value)}
-              placeholder="0,00"
+              step="0.5"
+              min="0.5"
+              max="240"
+              value={duracao}
+              onChange={(e) => setDuracao(e.target.value)}
+              placeholder="Ex: 4"
               className="bg-muted border-border"
-              required
             />
+            <p className="text-xs text-muted-foreground">Ajuda a montar a agenda e, no futuro, o orçamento feito pela IA.</p>
           </div>
 
           <div className="space-y-2">

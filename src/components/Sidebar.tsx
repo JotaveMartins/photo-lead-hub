@@ -36,6 +36,7 @@ import { useInboxTotalUnread } from "@/hooks/useInbox";
 import { usePlanoBasico } from "@/hooks/usePlanoBasico";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { CRM_VERSION } from "@/lib/version";
+import { useBusinessSegment } from "@/hooks/useBusinessSegment";
 import { BRAND } from "@/lib/brand";
 
 interface SidebarProps {
@@ -60,7 +61,7 @@ const clientesItems: MenuItem[] = [
   { id: 'entregas', label: 'Entregas', icon: Package },
   { id: 'agenda', label: 'Agenda', icon: Calendar },
   { id: 'contratos', label: 'Contratos', icon: FileText },
-  { id: 'catalogo', label: 'Serviços e Pacotes', icon: Wrench },
+  { id: 'catalogo', label: 'Catálogo', icon: Wrench },
 ];
 
 const financeiroItems: MenuItem[] = [
@@ -89,6 +90,7 @@ const Sidebar = ({ activeItem, onItemClick, mobileOpen = false, onMobileClose }:
   const { data: events = [] } = useEvents();
   const { data: inboxUnread = 0 } = useInboxTotalUnread();
   const planoBasico = usePlanoBasico();
+  const { showEntregas } = useBusinessSegment();
   const clienteBadge = clienteTasksToday.length;
   const today = startOfDay(new Date());
   const tarefasBadge = allPending.filter((t) => {
@@ -145,7 +147,7 @@ const Sidebar = ({ activeItem, onItemClick, mobileOpen = false, onMobileClose }:
 
   const sections: { key: string; title: string; items: MenuItem[] }[] = [
     { key: 'vendas', title: 'Vendas', items: vendasItems },
-    { key: 'clientes', title: 'Clientes', items: clientesItems },
+    { key: 'clientes', title: 'Clientes', items: showEntregas ? clientesItems : clientesItems.filter((i) => i.id !== 'entregas') },
     { key: 'financeiro', title: 'Financeiro', items: financeiroItems },
     { key: 'config', title: 'Configurações', items: configFiltered },
   ];

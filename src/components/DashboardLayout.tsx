@@ -6,6 +6,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import Sidebar from "@/components/Sidebar";
 import TrialBanner from "@/components/account/TrialBanner";
 import WelcomeModal from "@/components/WelcomeModal";
+import BusinessSegmentGate from "@/components/account/BusinessSegmentGate";
 import { X, Menu } from "lucide-react";
 import logo from "@/assets/logo.png";
 
@@ -146,6 +147,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         {children}
       </main>
       {!isTester && !isImpersonating && <WelcomeModal />}
+      {!isTester && !isImpersonating && <BusinessSegmentGate />}
     </div>
   );
 };
