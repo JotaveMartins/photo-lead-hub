@@ -1,4 +1,5 @@
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
+import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
  const corsHeaders = {
@@ -69,6 +70,13 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
      );
  
+     const json = (body: unknown, status: number) =>
+       new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+     // Só o backend (evolution-webhook) ou o dono da conta/admin podem pedir resposta da IA.
+     const caller = await authenticateCaller(req, supabase, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+     if (!caller) return json({ error: "Não autorizado" }, 401);
+
      const { lead_id, conversation_id } = await req.json();
 
      let userId: string | null = null;
@@ -94,6 +102,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        throw new Error("lead_id or conversation_id required");
      }
 
+    if (!(await canActFor(caller, userId!, supabase))) return json({ error: "Sem permissão para esta conta" }, 403);
     const inactive = await inactiveCrmResponse(supabase, userId!, corsHeaders);
     if (inactive) return inactive;
      const { data: aiConfig } = await supabase.from("ai_config").select("*").eq("user_id", userId).maybeSingle();
@@ -266,7 +275,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
      // Send via WhatsApp
      await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-whatsapp-message`, {
        method: "POST",
-       headers: { "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`, "Content-Type": "application/json" },
+       headers: { "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
        body: JSON.stringify({ lead_id: lead_id || null, phone_number: phoneNumber, jid: conv?.contact_jid || undefined, instance_id: instanceId, type: "text", content: aiResponse, sent_by: "ai" })
      });
 

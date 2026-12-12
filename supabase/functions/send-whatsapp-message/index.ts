@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
+import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
  const corsHeaders = {
@@ -16,6 +17,13 @@ import { inactiveCrmResponse } from "../_shared/account-access.ts";
        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
      );
  
+    const json = (body: unknown, status: number) =>
+      new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+    // Só usuário logado (dono da instância ou admin) ou o próprio backend podem enviar.
+    const caller = await authenticateCaller(req, supabase, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+    if (!caller) return json({ error: "Não autorizado" }, 401);
+
     const { lead_id, phone_number, jid, instance_id, type, content, media_base64, media_filename, media_mime_type, sent_by = 'ai' } = await req.json();
 
     // 1. Get instance details
@@ -26,6 +34,7 @@ import { inactiveCrmResponse } from "../_shared/account-access.ts";
       .single();
 
     if (instError || !instance) throw new Error("Instance not found");
+    if (!(await canActFor(caller, instance.user_id, supabase))) return json({ error: "Sem permissão para esta instância" }, 403);
     const inactive = await inactiveCrmResponse(supabase, instance.user_id, corsHeaders);
     if (inactive) return inactive;
 
@@ -44,6 +53,7 @@ import { inactiveCrmResponse } from "../_shared/account-access.ts";
         .single();
 
       if (leadError || !lead) throw new Error("Lead not found");
+      if (lead.user_id !== instance.user_id) return json({ error: "Lead não pertence a esta conta" }, 403);
       remoteJid = lead.whatsapp.includes('@') ? lead.whatsapp : `${lead.whatsapp}@s.whatsapp.net`;
     } else if (phone_number) {
       remoteJid = phone_number.includes('@') ? phone_number : `${phone_number}@s.whatsapp.net`;
