@@ -10,6 +10,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { normalizeText } from "@/lib/utils";
+import { billingSuffix } from "@/lib/businessSegments";
 
 const ServicosPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -137,7 +138,10 @@ const ServicosPage = () => {
                     <td className="px-4 py-4">
                       <p className="font-medium text-foreground">{service.nome}</p>
                     </td>
-                    <td className="px-4 py-4 text-sm text-foreground">{formatCurrency(service.valor_base)}</td>
+                    <td className="px-4 py-4 text-sm text-foreground">
+                      {formatCurrency(service.valor_base)}{billingSuffix(service.unidade_cobranca)}
+                      {service.duracao_horas ? <span className="block text-xs text-muted-foreground">{String(service.duracao_horas).replace(".", ",")}h de duração</span> : null}
+                    </td>
                     <td className="px-4 py-4 text-sm text-muted-foreground">{service.custo_interno ? formatCurrency(service.custo_interno) : "—"}</td>
                     <td className="px-4 py-4 text-sm">
                       {margem !== null ? (

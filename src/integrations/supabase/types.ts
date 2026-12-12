@@ -2244,11 +2244,13 @@ export type Database = {
           meta_ad_account_id: string | null
           nome: string
           plano_basico: boolean
+          segmento: string | null
           senha: string | null
           storage_limit_bytes: number
           storage_used_bytes: number
           ultimo_acesso: string | null
           updated_at: string
+          usa_entregas: boolean | null
           user_id: string
         }
         ComputedFields: never
@@ -2266,11 +2268,13 @@ export type Database = {
           meta_ad_account_id?: string | null
           nome: string
           plano_basico?: boolean
+          segmento?: string | null
           senha?: string | null
           storage_limit_bytes?: number
           storage_used_bytes?: number
           ultimo_acesso?: string | null
           updated_at?: string
+          usa_entregas?: boolean | null
           user_id: string
         }
         Update: {
@@ -2287,11 +2291,13 @@ export type Database = {
           meta_ad_account_id?: string | null
           nome?: string
           plano_basico?: boolean
+          segmento?: string | null
           senha?: string | null
           storage_limit_bytes?: number
           storage_used_bytes?: number
           ultimo_acesso?: string | null
           updated_at?: string
+          usa_entregas?: boolean | null
           user_id?: string
         }
         Relationships: []
@@ -2411,8 +2417,10 @@ export type Database = {
           custo_interno: number | null
           deleted_at: string | null
           descricao: string | null
+          duracao_horas: number | null
           id: string
           nome: string
+          unidade_cobranca: string
           updated_at: string
           user_id: string
           valor_base: number
@@ -2425,8 +2433,10 @@ export type Database = {
           custo_interno?: number | null
           deleted_at?: string | null
           descricao?: string | null
+          duracao_horas?: number | null
           id?: string
           nome: string
+          unidade_cobranca?: string
           updated_at?: string
           user_id: string
           valor_base?: number
@@ -2438,8 +2448,10 @@ export type Database = {
           custo_interno?: number | null
           deleted_at?: string | null
           descricao?: string | null
+          duracao_horas?: number | null
           id?: string
           nome?: string
+          unidade_cobranca?: string
           updated_at?: string
           user_id?: string
           valor_base?: number

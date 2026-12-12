@@ -37,6 +37,7 @@ const WelcomeModal = () => {
       }
     }
     setWelcomeUserId(null);
+    window.dispatchEvent(new Event("crm:welcome-closed"));
   };
 
   return (

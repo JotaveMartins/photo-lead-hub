@@ -12,6 +12,8 @@ export interface Service {
   descricao: string | null;
   valor_base: number;
   custo_interno: number | null;
+  unidade_cobranca: string;
+  duracao_horas: number | null;
   ativo: boolean;
   created_at: string;
   updated_at: string;
@@ -24,6 +26,8 @@ export interface ServiceInsert {
   descricao?: string | null;
   valor_base: number;
   custo_interno?: number | null;
+  unidade_cobranca?: string;
+  duracao_horas?: number | null;
   ativo?: boolean;
 }
 
