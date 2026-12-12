@@ -13,7 +13,7 @@ import SearchSelect from "./SearchSelect";
 
 const LOSS_REASONS = [
   "Sem orçamento disponível",
-  "Fechou com outro fotógrafo",
+  "Fechou com outro fornecedor",
   "Sem resposta",
   "Cancelou ou adiou o evento",
   "Data indisponível",

@@ -770,7 +770,7 @@ const AgendaPage = () => {
               <Input
                 value={titulo}
                 onChange={(e) => setTitulo(e.target.value)}
-                placeholder="Ex: Casamento João & Maria"
+                placeholder="Ex: Formatura Medicina 2026"
                 className="bg-muted border-border"
               />
             </div>

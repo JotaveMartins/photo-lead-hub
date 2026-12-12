@@ -68,7 +68,7 @@ const ServiceModal = ({ open, onOpenChange, service, onCreated }: ServiceModalPr
             <Input
               value={nome}
               onChange={(e) => setNome(e.target.value)}
-              placeholder="Ex: Pré-wedding, Ensaio gestante..."
+              placeholder="Ex: Cabine fotográfica, Decoração, Buffet..."
               className="bg-muted border-border"
               required
             />
