@@ -36,6 +36,7 @@ import { useInboxTotalUnread } from "@/hooks/useInbox";
 import { usePlanoBasico } from "@/hooks/usePlanoBasico";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { CRM_VERSION } from "@/lib/version";
+import { BRAND } from "@/lib/brand";
 
 interface SidebarProps {
   activeItem: string;
@@ -231,8 +232,8 @@ const Sidebar = ({ activeItem, onItemClick, mobileOpen = false, onMobileClose }:
                 <img src={logo} alt="Logo" className="w-8 h-8 object-contain" />
               </div>
               <div>
-                <h1 className="font-display font-bold text-lg text-foreground">CRM</h1>
-                <p className="text-xs text-muted-foreground">Hub do Fotógrafo</p>
+                <h1 className="font-display font-bold text-lg text-foreground">{BRAND.name}</h1>
+                <p className="text-xs text-muted-foreground">{BRAND.tagline}</p>
               </div>
             </div>
             <button

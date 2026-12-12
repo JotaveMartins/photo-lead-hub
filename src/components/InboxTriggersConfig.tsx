@@ -44,7 +44,7 @@ const InboxTriggersConfig = () => {
       <CardContent className="space-y-6">
         <div className="flex gap-2">
           <Input 
-            placeholder="Ex: orçamento, casamento, preço..." 
+            placeholder="Ex: orçamento, valor, disponibilidade..." 
             value={newKeyword}
             onChange={(e) => setNewKeyword(e.target.value)}
             className="bg-muted/50 border-border"

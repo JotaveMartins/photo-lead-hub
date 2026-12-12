@@ -151,7 +151,7 @@ const PackageModal = ({ open, onOpenChange, packageId, onCreated }: PackageModal
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label>Nome do pacote *</Label>
-            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: Pacote Casamento Completo" className="bg-muted border-border" required />
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: Pacote Festa Completa" className="bg-muted border-border" required />
           </div>
 
           <div className="space-y-2">
