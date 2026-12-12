@@ -222,10 +222,10 @@ export const useCreateInboxTrigger = () => {
   const effectiveUserId = useEffectiveUserId();
 
   return useMutation({
-    mutationFn: async ({ keyword, origem }: { keyword: string; origem?: string | null }) => {
+    mutationFn: async ({ keyword, origem, subcanal, campanha }: { keyword: string; origem?: string | null; subcanal?: string | null; campanha?: string | null }) => {
       const { data, error } = await supabase
         .from("inbox_triggers")
-        .insert({ keyword, origem: origem || null, user_id: effectiveUserId! })
+        .insert({ keyword, origem: origem || null, subcanal: subcanal || null, campanha: campanha || null, user_id: effectiveUserId! })
         .select()
         .single();
       if (error) throw error;

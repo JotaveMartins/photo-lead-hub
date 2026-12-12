@@ -651,7 +651,7 @@ Deno.serve(async (req) => {
         //    lead vinculado (não existe um lead com esse número).
         const { data: triggers } = await supabase
           .from("inbox_triggers")
-          .select("keyword, origem")
+          .select("keyword, origem, subcanal, campanha")
           .eq("user_id", userId)
           .eq("active", true);
 
@@ -669,6 +669,8 @@ Deno.serve(async (req) => {
               whatsapp: whatsapp,
               status: "Novo Lead",
               origem: matchedTrigger.origem || "Tráfego Pago",
+              subcanal: matchedTrigger.subcanal || null,
+              campanha: matchedTrigger.campanha || null,
               data_contato: todaySP,
               user_id: userId,
               created_via: "inbox_auto"

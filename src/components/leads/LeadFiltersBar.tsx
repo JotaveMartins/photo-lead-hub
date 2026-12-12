@@ -16,6 +16,7 @@ interface Props {
   filters: LeadFilters;
   onChange: (f: LeadFilters) => void;
   origemOptions: readonly string[];
+  subcanalOptions: readonly string[];
   interesseOptions: string[];
   views: SavedView[];
   onSaveView: (name: string) => void;
@@ -46,7 +47,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-const LeadFiltersBar = ({ filters, onChange, origemOptions, interesseOptions, views, onSaveView, onDeleteView, matchCount }: Props) => {
+const LeadFiltersBar = ({ filters, onChange, origemOptions, subcanalOptions, interesseOptions, views, onSaveView, onDeleteView, matchCount }: Props) => {
   const [panelOpen, setPanelOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [viewName, setViewName] = useState("");
@@ -183,9 +184,14 @@ const LeadFiltersBar = ({ filters, onChange, origemOptions, interesseOptions, vi
                 <OptionChip key={o.value} active={filters.valor === o.value} onClick={() => single("valor", o.value)}>{o.label}</OptionChip>
               ))}
             </Group>
-            <Group title="Origem">
+            <Group title="Canal">
               {origemOptions.map((o) => (
                 <OptionChip key={o} active={filters.origens.includes(o)} onClick={() => set({ origens: toggle(filters.origens, o) })}>{o}</OptionChip>
+              ))}
+            </Group>
+            <Group title="Subcanal">
+              {subcanalOptions.map((o) => (
+                <OptionChip key={o} active={filters.subcanais.includes(o)} onClick={() => set({ subcanais: toggle(filters.subcanais, o) })}>{o}</OptionChip>
               ))}
             </Group>
             <Group title="Tarefas">

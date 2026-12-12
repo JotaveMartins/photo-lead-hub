@@ -1547,27 +1547,33 @@ export type Database = {
       inbox_triggers: {
         Row: {
           active: boolean | null
+          campanha: string | null
           created_at: string
           id: string
           keyword: string
           origem: string | null
+          subcanal: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
           active?: boolean | null
+          campanha?: string | null
           created_at?: string
           id?: string
           keyword: string
           origem?: string | null
+          subcanal?: string | null
           user_id: string
         }
         Update: {
           active?: boolean | null
+          campanha?: string | null
           created_at?: string
           id?: string
           keyword?: string
           origem?: string | null
+          subcanal?: string | null
           user_id?: string
         }
         Relationships: []
@@ -1849,6 +1855,7 @@ export type Database = {
           cadencia_3: string | null
           cadencia_4: string | null
           cadencia_5: string | null
+          campanha: string | null
           city: string | null
           created_at: string
           created_via: string
@@ -1882,6 +1889,7 @@ export type Database = {
           package_id: string | null
           stage_id: string | null
           status: Database["public"]["Enums"]["lead_status"]
+          subcanal: string | null
           triagem_at: string | null
           unread_count: number | null
           updated_at: string
@@ -1899,6 +1907,7 @@ export type Database = {
           cadencia_3?: string | null
           cadencia_4?: string | null
           cadencia_5?: string | null
+          campanha?: string | null
           city?: string | null
           created_at?: string
           created_via?: string
@@ -1932,6 +1941,7 @@ export type Database = {
           package_id?: string | null
           stage_id?: string | null
           status?: Database["public"]["Enums"]["lead_status"]
+          subcanal?: string | null
           triagem_at?: string | null
           unread_count?: number | null
           updated_at?: string
@@ -1948,6 +1958,7 @@ export type Database = {
           cadencia_3?: string | null
           cadencia_4?: string | null
           cadencia_5?: string | null
+          campanha?: string | null
           city?: string | null
           created_at?: string
           created_via?: string
@@ -1981,6 +1992,7 @@ export type Database = {
           package_id?: string | null
           stage_id?: string | null
           status?: Database["public"]["Enums"]["lead_status"]
+          subcanal?: string | null
           triagem_at?: string | null
           unread_count?: number | null
           updated_at?: string

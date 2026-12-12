@@ -9,6 +9,7 @@ import LeadModal from "./LeadModal";
 import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
 import { normalizeText } from "@/lib/utils";
+import { isPaidTrafficChannel, LEAD_ORIGINS } from "@/lib/leadOrigins";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,10 +29,6 @@ import {
 import type { Database } from "@/integrations/supabase/types";
 
 type Lead = Database["public"]["Tables"]["leads"]["Row"];
-
-const ORIGEM_OPTIONS = [
-  "Instagram", "Facebook", "Google", "Tráfego Pago", "Indicação", "Site", "WhatsApp", "Evento", "Outro",
-];
 
 const stageBadgeStyles = (stage: PipelineStage | null | undefined) => {
   if (!stage) return "bg-muted text-muted-foreground border-border";
@@ -111,7 +108,7 @@ const LeadsTableDB = ({ onLeadClick }: LeadsTableDBProps) => {
   };
 
   const bulkOptions: { value: string; label: string }[] =
-    bulkField === "origem" ? ORIGEM_OPTIONS.map((o) => ({ value: o, label: o }))
+    bulkField === "origem" ? LEAD_ORIGINS.map((o) => ({ value: o, label: o }))
     : bulkField === "interesse" ? interesseOptions.map((o) => ({ value: o, label: o }))
     // Edição em massa de etapa: somente lead/open. Proposta, ganho e perda
     // possuem fluxos próprios (validações, modais) no Kanban/Drawer.
@@ -119,9 +116,13 @@ const LeadsTableDB = ({ onLeadClick }: LeadsTableDBProps) => {
 
   const handleBulkApply = async () => {
     if (!bulkValue || selectedIds.size === 0) return;
+    const field = bulkField === "status" ? "stage_id" : bulkField;
+    const updates = bulkField === "origem" && !isPaidTrafficChannel(bulkValue)
+      ? { origem: bulkValue, subcanal: null, campanha: null }
+      : { [field]: bulkValue };
     await bulkUpdate.mutateAsync({
       ids: Array.from(selectedIds),
-      updates: { [bulkField === "status" ? "stage_id" : bulkField]: bulkValue } as any,
+      updates: updates as any,
     });
     setSelectedIds(new Set());
     setBulkValue("");
@@ -149,7 +150,7 @@ const LeadsTableDB = ({ onLeadClick }: LeadsTableDBProps) => {
               onChange={(e) => { setBulkField(e.target.value as any); setBulkValue(""); }}
               className="text-sm bg-background border border-border rounded-md px-2 py-1 text-foreground"
             >
-              <option value="origem">Origem</option>
+              <option value="origem">Canal</option>
               <option value="interesse">Interesse</option>
               <option value="status">Etapa</option>
             </select>

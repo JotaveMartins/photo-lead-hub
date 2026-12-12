@@ -25,9 +25,19 @@ describe("applyLeadFilters", () => {
     expect(run(leads, f({ busca: "8888-7777" }))).toEqual(["c"]);
   });
 
-  it("origem e interesse aceitam vários valores", () => {
+  it("canal e interesse aceitam vários valores", () => {
     const leads = [lead("a", { origem: "Instagram" }), lead("b", { origem: "Google" }), lead("c", { origem: "Site" })];
     expect(run(leads, f({ origens: ["Instagram", "Site"] }))).toEqual(["a", "c"]);
+  });
+
+  it("subcanal separa Meta Ads de Google Ads dentro de Tráfego Pago", () => {
+    const leads = [
+      lead("meta", { origem: "Tráfego Pago", subcanal: "Meta Ads" }),
+      lead("google", { origem: "Tráfego Pago", subcanal: "Google Ads" }),
+      lead("sem_subcanal", { origem: "Tráfego Pago" }),
+    ];
+    expect(run(leads, f({ subcanais: ["Meta Ads"] }))).toEqual(["meta"]);
+    expect(run(leads, f({ subcanais: ["Google Ads"] }))).toEqual(["google"]);
   });
 
   it("data do evento", () => {
@@ -80,7 +90,7 @@ describe("sortLeads", () => {
 
 describe("URL e chips", () => {
   it("ida e volta pela URL preserva os filtros e outros parâmetros", () => {
-    const filters = f({ busca: "ana", origens: ["Instagram", "Tráfego Pago"], evento: "proximos_90", valor: "acima_6000", ordem: "valor" });
+    const filters = f({ busca: "ana", origens: ["Instagram", "Tráfego Pago"], subcanais: ["Meta Ads"], evento: "proximos_90", valor: "acima_6000", ordem: "valor" });
     const params = writeFiltersToSearchParams(filters, new URLSearchParams("open=123"));
     expect(params.get("open")).toBe("123");
     expect(filtersFromSearchParams(params)).toEqual(filters);
@@ -94,7 +104,7 @@ describe("URL e chips", () => {
     const filters = f({ origens: ["Site"], tarefa: "overdue" });
     expect(countActiveFilters(filters)).toBe(2);
     const chips = activeFilterChips(filters);
-    expect(chips.map((c) => c.label)).toEqual(["Origem: Site", "Tarefa atrasada"]);
+    expect(chips.map((c) => c.label)).toEqual(["Canal: Site", "Tarefa atrasada"]);
     expect(chips[0].remove(filters).origens).toEqual([]);
   });
 });

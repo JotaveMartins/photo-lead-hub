@@ -27,6 +27,7 @@ import LeadToClienteFlow from "@/components/LeadToClienteFlow";
 import FollowUpModal from "@/components/FollowUpModal";
 import LossReasonModal from "@/components/LossReasonModal";
 import InteresseSelect from "@/components/InteresseSelect";
+import { attributionForChannel, isPaidTrafficChannel, LEAD_ORIGINS, PAID_TRAFFIC_SUBCHANNELS } from "@/lib/leadOrigins";
 import LeadConversation from "@/components/LeadConversation";
 import { isLidLikeValue } from "@/lib/lidContact";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
@@ -37,10 +38,6 @@ import { format } from "date-fns";
 
 type Lead = Database["public"]["Tables"]["leads"]["Row"];
 type LeadStatus = Database["public"]["Enums"]["lead_status"];
-
-const ORIGEM_OPTIONS = [
-  "Instagram", "Facebook", "Google", "Tráfego Pago", "Indicação", "Site", "WhatsApp", "Evento", "Outro"
-];
 
 const getStageStyles = (stage: PipelineStage | null | undefined) => {
   if (!stage) return "bg-muted text-muted-foreground border-border";
@@ -161,7 +158,7 @@ const InlineField = ({
 const InlineSelectField = ({
   label, value, options, onSave,
 }: {
-  label: string; value: string; options: string[]; onSave: (v: string) => void;
+  label: string; value: string; options: readonly string[]; onSave: (v: string) => void;
 }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -486,7 +483,7 @@ const LeadDetailDrawer = ({ lead: leadProp, open, onOpenChange }: LeadDetailDraw
   const { data: aiGloballyActive = false } = useAiGlobalActive();
 
   const FIELD_LABELS: Record<string, string> = {
-    nome: "Nome", whatsapp: "WhatsApp", interesse: "Interesse", origem: "Origem",
+    nome: "Nome", whatsapp: "WhatsApp", interesse: "Interesse", origem: "Canal", subcanal: "Subcanal", campanha: "Campanha",
     valor: "Valor", data_evento: "Data do Evento", data_contato: "Data do Contato",
     data_proposta: "Data da Proposta", motivo_perda: "Motivo da Perda", observacao_perda: "Observação da Perda", status: "Status",
     iniciar_atendimento: "Iniciar Atendimento", package_id: "Pacote",
@@ -525,6 +522,15 @@ const LeadDetailDrawer = ({ lead: leadProp, open, onOpenChange }: LeadDetailDraw
   const handleFieldSave = (field: string, value: any) => {
     if (!lead) return;
     updateLead.mutate({ id: lead.id, [field]: value });
+  };
+
+  const handleChannelSave = (channel: string) => {
+    if (!lead) return;
+    updateLead.mutate({
+      id: lead.id,
+      origem: channel || null,
+      ...attributionForChannel(channel, lead.subcanal, lead.campanha),
+    });
   };
 
   const handleAddNote = async () => {
@@ -817,9 +823,19 @@ const LeadDetailDrawer = ({ lead: leadProp, open, onOpenChange }: LeadDetailDraw
               />
             </div>
 
-            <InlineSelectField label="Origem" value={lead.origem || ""}
-              options={ORIGEM_OPTIONS}
-              onSave={(v) => handleFieldSave("origem", v)} />
+            <InlineSelectField label="Canal" value={lead.origem || ""}
+              options={LEAD_ORIGINS}
+              onSave={handleChannelSave} />
+
+            {isPaidTrafficChannel(lead.origem) && (
+              <>
+                <InlineSelectField label="Subcanal" value={lead.subcanal || ""}
+                  options={PAID_TRAFFIC_SUBCHANNELS}
+                  onSave={(value) => handleFieldSave("subcanal", value || null)} />
+                <InlineField label="Campanha" value={lead.campanha || ""} displayValue={lead.campanha || ""}
+                  onSave={(value) => handleFieldSave("campanha", value.trim() || null)} />
+              </>
+            )}
 
             <InlineField label="Valor (R$)" type="number"
               value={lead.valor?.toString() || ""} displayValue={lead.valor ? `R$ ${lead.valor.toLocaleString("pt-BR")}` : ""}

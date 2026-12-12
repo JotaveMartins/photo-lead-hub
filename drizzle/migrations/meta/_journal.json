@@ -204,6 +204,13 @@
       "when": 1797115868347,
       "tag": "0028_equipamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797116105656,
+      "tag": "0029_lead_channel_subchannel_campaign",
+      "breakpoints": true
     }
   ]
 }

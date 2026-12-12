@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import InteresseSelect from "@/components/InteresseSelect";
 import DatePickerField from "@/components/DatePickerField";
 import SearchSelect from "@/components/SearchSelect";
+import { attributionForChannel, isPaidTrafficChannel, LEAD_ORIGINS, PAID_TRAFFIC_SUBCHANNELS } from "@/lib/leadOrigins";
 import { useCreateLead, useUpdateLead } from "@/hooks/useLeads";
 import { usePipelineStages } from "@/hooks/usePipelineStages";
 import { toast } from "sonner";
@@ -16,10 +17,6 @@ type Lead = Database["public"]["Tables"]["leads"]["Row"];
 
 const whatsappSchema = z.string().min(7, "WhatsApp deve ter pelo menos 7 dígitos").max(15, "WhatsApp deve ter no máximo 15 dígitos").regex(/^\d+$/, "WhatsApp deve conter apenas números");
 const nomeSchema = z.string().min(2, "Nome deve ter pelo menos 2 caracteres").max(100);
-
-const ORIGEM_OPTIONS = [
-  "Instagram", "Facebook", "Google", "Tráfego Pago", "Indicação", "Site", "WhatsApp", "Evento", "Outro"
-];
 
 interface LeadModalProps {
   open: boolean;
@@ -36,6 +33,8 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
   const [interesse, setInteresse] = useState("");
   const [stageId, setStageId] = useState("");
   const [origem, setOrigem] = useState("");
+  const [subcanal, setSubcanal] = useState("");
+  const [campanha, setCampanha] = useState("");
   const [dataEvento, setDataEvento] = useState("");
   const [dataContato, setDataContato] = useState("");
   const [dataProposta, setDataProposta] = useState("");
@@ -56,6 +55,8 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
       setInteresse(lead.interesse || "");
       setStageId(lead.stage_id || "");
       setOrigem(lead.origem || "");
+      setSubcanal(lead.subcanal || "");
+      setCampanha(lead.campanha || "");
       setDataEvento(toDateOnly(lead.data_evento));
       setDataContato(toDateOnly((lead as any).data_contato));
       setDataProposta(toDateOnly(lead.data_proposta));
@@ -74,6 +75,7 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
 
   const resetForm = () => {
     setNome(""); setWhatsapp(""); setInteresse(""); setStageId(leadStage?.id || ""); setOrigem("");
+    setSubcanal(""); setCampanha("");
     // Default Data do Contato to today (local YYYY-MM-DD) for new leads
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -93,7 +95,11 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
       // Validate required fields for new leads
       if (!lead) {
         if (!origem) {
-          toast.error("Origem é obrigatória");
+          toast.error("Canal é obrigatório");
+          return;
+        }
+        if (isPaidTrafficChannel(origem) && !subcanal) {
+          toast.error("Selecione Meta Ads ou Google Ads como subcanal");
           return;
         }
         if (!dataContato) {
@@ -108,6 +114,7 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
         interesse: interesse || null,
         stage_id: stageId || leadStage?.id || null,
         origem: origem || null,
+        ...attributionForChannel(origem, subcanal, campanha),
         data_evento: dataEvento || null,
         data_contato: dataContato || null,
         data_proposta: dataProposta || null,
@@ -196,13 +203,16 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Origem {!lead && <span className="text-destructive">*</span>}</Label>
+              <Label>Canal {!lead && <span className="text-destructive">*</span>}</Label>
               <SearchSelect
                 value={origem}
-                onChange={setOrigem}
-                options={ORIGEM_OPTIONS.map((o) => ({ value: o, label: o }))}
-                placeholder="Selecione a origem"
-                emptyLabel="Selecione a origem"
+                onChange={(value) => {
+                  setOrigem(value);
+                  if (!isPaidTrafficChannel(value)) { setSubcanal(""); setCampanha(""); }
+                }}
+                options={LEAD_ORIGINS.map((o) => ({ value: o, label: o }))}
+                placeholder="Selecione o canal"
+                emptyLabel="Selecione o canal"
                 allowEmpty
               />
             </div>
@@ -211,6 +221,26 @@ const LeadModal = ({ open, onOpenChange, lead, prefillNome, prefillWhatsapp, onC
               <Input id="valor" type="number" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" className="bg-muted border-border" />
             </div>
           </div>
+
+          {isPaidTrafficChannel(origem) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Subcanal {!lead && <span className="text-destructive">*</span>}</Label>
+                <SearchSelect
+                  value={subcanal}
+                  onChange={setSubcanal}
+                  options={PAID_TRAFFIC_SUBCHANNELS.map((option) => ({ value: option, label: option }))}
+                  placeholder="Meta Ads ou Google Ads"
+                  emptyLabel="Selecione o subcanal"
+                  allowEmpty
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="campanha">Campanha</Label>
+                <Input id="campanha" value={campanha} onChange={(event) => setCampanha(event.target.value)} placeholder="Nome da campanha" className="bg-muted border-border" />
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
