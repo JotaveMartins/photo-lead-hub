@@ -1,5 +1,6 @@
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
 import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
+import { buildBusinessContext, mediaTypeFor, requestedFileIds, stripInternalCommands } from "../_shared/ai-prompt.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
  const corsHeaders = {
@@ -175,6 +176,23 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        chatHistory = (msgs || []).reverse().map(m => ({ role: m.direction === "inbound" ? "user" : "assistant", content: m.content || "" }));
      }
 
+     // Contexto do cliente montado pelo CRM: negócio, segmento, catálogo e arquivos.
+     const [{ data: profileRow }, { data: catalogRows }, { data: fileRows }] = await Promise.all([
+       supabase.from("profiles").select("nome, segmento").eq("user_id", userId).maybeSingle(),
+       supabase.from("services").select("nome, descricao, categoria, valor_base, unidade_cobranca, duracao_horas")
+         .eq("user_id", userId).eq("ativo", true).is("deleted_at", null).order("nome"),
+       supabase.from("ai_files").select("id, name, description, send_condition, file_url, file_type").eq("user_id", userId),
+     ]);
+     const aiFiles = Array.isArray(fileRows) ? fileRows : [];
+     const businessContext = buildBusinessContext({
+       businessName: profileRow?.nome,
+       segment: profileRow?.segmento,
+       catalog: Array.isArray(catalogRows) ? catalogRows : [],
+       files: aiFiles,
+       contactName: conv?.contact_name,
+       today: new Date(),
+     });
+
      // Call AI - support Lovable AI Gateway as default fallback
      let aiResponse = "";
      const provider = aiConfig.provider || "lovable";
@@ -200,7 +218,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
        body: JSON.stringify({
          model,
-         messages: [{ role: "system", content: [aiConfig.system_prompt || "", aiConfig.knowledge_base ? `\n\n---\nInformações sobre o negócio:\n${aiConfig.knowledge_base}` : ""].join("") }, ...chatHistory],
+         messages: [{ role: "system", content: [aiConfig.system_prompt || "", aiConfig.knowledge_base ? `\n\n---\nInformações sobre o negócio:\n${aiConfig.knowledge_base}` : "", businessContext].join("") }, ...chatHistory],
          temperature: aiConfig.temperature,
          max_tokens: aiConfig.max_tokens
        })
@@ -252,16 +270,14 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        }
      }
 
+     // Arquivos pedidos pela IA: só os da própria conta.
+     const fileIdsToSend = requestedFileIds(aiResponse, aiFiles.map((f: any) => f.id));
+
      // Strip ALL internal commands so the customer never sees them
-     aiResponse = aiResponse
-       .replace(/\[CRIAR_OBSERVACAO_LEAD\][\s\S]*?\[\/CRIAR_OBSERVACAO_LEAD\]/gi, "")
-       .replace(/\[MOVER_LEAD_ETAPA:[^\]]*\]/gi, "")
-       .replace(/\[ENVIAR_ARQUIVO:\s*[a-f0-9-]{36}\]/gi, "")
-       .replace(/\[TRIAGEM_FEITA\]/g, "")
-       .trim();
+     aiResponse = stripInternalCommands(aiResponse);
 
      // If the response was only internal commands, there's nothing to send to the customer
-     if (!aiResponse) {
+     if (!aiResponse && fileIdsToSend.length === 0) {
        return new Response(JSON.stringify({ success: true, reply: "", note: "only_internal_commands" }), {
          headers: { ...corsHeaders, "Content-Type": "application/json" }
        });
@@ -272,22 +288,40 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
      const instanceId = instanceData?.id;
      if (!instanceId) throw new Error("No WhatsApp instance available");
 
-     // Send via WhatsApp
-     await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-whatsapp-message`, {
-       method: "POST",
-       headers: { "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
-       body: JSON.stringify({ lead_id: lead_id || null, phone_number: phoneNumber, jid: conv?.contact_jid || undefined, instance_id: instanceId, type: "text", content: aiResponse, sent_by: "ai" })
-     });
+     const sendWhatsapp = (payload: Record<string, unknown>) =>
+       fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-whatsapp-message`, {
+         method: "POST",
+         headers: { "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+         body: JSON.stringify({ lead_id: lead_id || null, phone_number: phoneNumber, jid: conv?.contact_jid || undefined, instance_id: instanceId, sent_by: "ai", ...payload })
+       });
+
+     // Send via WhatsApp: primeiro o texto, depois os arquivos pedidos.
+     if (aiResponse) await sendWhatsapp({ type: "text", content: aiResponse });
+     const sentFiles: { name: string; url: string; type: string }[] = [];
+     for (const fileId of fileIdsToSend) {
+       const file = aiFiles.find((f: any) => String(f.id).toLowerCase() === fileId);
+       if (!file?.file_url) continue;
+       const type = mediaTypeFor(file.file_type, file.file_url);
+       // A Evolution aceita URL pública no campo de mídia.
+       const resp = await sendWhatsapp({ type, media_base64: file.file_url, media_filename: file.name });
+       if (resp.ok) sentFiles.push({ name: file.name, url: file.file_url, type });
+       else console.error(`Falha ao enviar arquivo ${file.id}:`, resp.status);
+     }
 
      // Save assistant reply to inbox_messages for visibility
-     if (conv) {
+     if (conv && sentFiles.length) {
+       await supabase.from("inbox_messages").insert(sentFiles.map((f) => ({
+         conversation_id: conv.id, user_id: userId, body: f.name, type: f.type, media_url: f.url, media_filename: f.name, direction: "outbound", read: true
+       })));
+     }
+     if (conv && aiResponse) {
        await supabase.from("inbox_messages").insert({
          conversation_id: conv.id, user_id: userId, body: aiResponse, direction: "outbound", read: true
        });
        await supabase.from("inbox_conversations").update({ last_message: aiResponse, updated_at: new Date().toISOString() }).eq("id", conv.id);
      }
 
-     return new Response(JSON.stringify({ success: true, reply: aiResponse }), {
+     return new Response(JSON.stringify({ success: true, reply: aiResponse, files_sent: sentFiles.length }), {
        headers: { ...corsHeaders, "Content-Type": "application/json" }
      });
    } catch (err) {
