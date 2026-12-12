@@ -1,6 +1,8 @@
 # Roadmap
 
 ## Concluído
+- Canal, subcanal e campanha em Leads e gatilhos da Inbox; Tráfego Pago com Meta Ads/Google Ads, filtros e webhook (v3.20.0)
+- Navegação de Equipamentos corrigida para abrir a página própria, com item e título ativos (v3.20.0)
 - Sprint 02 — Funil de Leads: relatórios migrados para pipeline_stages/lead_stage_history com paridade total (v3.10.0)
 - Sprint 03 — Funil de Leads personalizável: stage_id como fonte operacional, editor de etapas (criar/renomear/colorir/reordenar/excluir) via RPCs, Kanban/Drawer/Modal/Tabela/Dashboard/Admin migrados, status legado mantido em sincronia por trigger (v3.11.0)
 
@@ -9,7 +11,6 @@
 - WhatsApp Caminho 1: vigia automático a cada 10 min com reinício e aviso "Reconectar QR"; "sempre online" mantido desligado (v3.19.0)
 
 ## Pendências
-- Canal, subcanal e campanha: manter `leads.origem` como canal, adicionar subcanal/campanha aos leads e gatilhos da Inbox, com Meta Ads e Google Ads em Tráfego Pago; integrar cadastro, edição, filtros e webhook
 - Atualizar a Evolution da VPS para v2.3.8 (corrige a causa raiz dos atrasos: aviso de status/stories sem confirmação derruba a conexão a cada 50 min e trava a fila) — depende do usuário no Easypanel; depois conferir atraso de Igor, Eduardo, Gilberto e Soares Photos
 - Limpeza do banco da Evolution (>30 dias) deixou de ser necessária para os atrasos; opcional
 - Falha de segurança em manage-evolution (cliente pode desconectar/excluir conexão de outro) — aguardando pedido

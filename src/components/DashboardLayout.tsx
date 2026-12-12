@@ -14,6 +14,56 @@ interface DashboardLayoutProps {
   children: ReactNode;
 }
 
+export const DASHBOARD_ROUTES: Record<string, string> = {
+  inicio: "/inicio",
+  leads: "/leads",
+  tarefas: "/tarefas",
+  relatorios: "/relatorios",
+  catalogo: "/catalogo",
+  agenda: "/agenda",
+  equipamentos: "/equipamentos",
+  clientes: "/clientes",
+  entregas: "/entregas",
+  anuncios: "/anuncios",
+  contratos: "/contratos",
+  financeiro: "/financeiro",
+  "financeiro/cobrancas": "/financeiro/cobrancas",
+  "financeiro/despesas": "/financeiro/despesas",
+  admin: "/admin",
+  ia: "/ia",
+  whatsapp: "/whatsapp",
+  inbox: "/inbox",
+  integracoes: "/integracoes",
+  estudio: "/estudio",
+  "estudio/calendario": "/estudio/calendario",
+};
+
+export const dashboardActiveItem = (path: string) => {
+  if (path === "/inicio") return "inicio";
+  if (path === "/" || path === "/leads") return "leads";
+  if (path === "/tarefas") return "tarefas";
+  if (path === "/relatorios") return "relatorios";
+  if (path === "/catalogo" || path === "/servicos" || path === "/pacotes") return "catalogo";
+  if (path === "/agenda") return "agenda";
+  if (path === "/equipamentos") return "equipamentos";
+  if (path === "/clientes" || path.startsWith("/clientes/")) return "clientes";
+  if (path === "/entregas") return "entregas";
+  if (path.startsWith("/galerias")) return "entregas";
+  if (path === "/anuncios") return "anuncios";
+  if (path === "/contratos") return "contratos";
+  if (path === "/financeiro/cobrancas") return "financeiro/cobrancas";
+  if (path === "/financeiro/despesas") return "financeiro/despesas";
+  if (path === "/financeiro") return "financeiro";
+  if (path === "/admin") return "admin";
+  if (path === "/ia") return "ia";
+  if (path === "/whatsapp") return "whatsapp";
+  if (path === "/inbox") return "inbox";
+  if (path === "/integracoes") return "integracoes";
+  if (path === "/estudio/calendario") return "estudio/calendario";
+  if (path === "/estudio" || path.startsWith("/estudio/")) return "estudio";
+  return "leads";
+};
+
 const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const { t } = useReviewLocale();
   const { isImpersonating, impersonatedUserName, stopImpersonation } = useImpersonation();
@@ -22,31 +72,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const getActiveItem = () => {
-    const path = location.pathname;
-    if (path === "/inicio") return "inicio";
-    if (path === "/" || path === "/leads") return "leads";
-    if (path === "/tarefas") return "tarefas";
-    if (path === "/relatorios") return "relatorios";
-    if (path === "/catalogo" || path === "/servicos" || path === "/pacotes") return "catalogo";
-    if (path === "/agenda") return "agenda";
-    if (path === "/clientes" || path.startsWith("/clientes/")) return "clientes";
-    if (path === "/entregas") return "entregas";
-    if (path.startsWith("/galerias")) return "entregas";
-    if (path === "/anuncios") return "anuncios";
-    if (path === "/contratos") return "contratos";
-    if (path === "/financeiro/cobrancas") return "financeiro/cobrancas";
-    if (path === "/financeiro/despesas") return "financeiro/despesas";
-    if (path === "/financeiro") return "financeiro";
-    if (path === "/admin") return "admin";
-    if (path === "/ia") return "ia";
-    if (path === "/whatsapp") return "whatsapp";
-    if (path === "/inbox") return "inbox";
-    if (path === "/integracoes") return "integracoes";
-    if (path === "/estudio/calendario") return "estudio/calendario";
-    if (path === "/estudio" || path.startsWith("/estudio/")) return "estudio";
-    return "leads";
-  };
+  const getActiveItem = () => dashboardActiveItem(location.pathname);
 
   const PAGE_TITLES: Record<string, string> = {
     inicio: "Início",
@@ -55,6 +81,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
     relatorios: "Relatórios",
     catalogo: "Serviços e Pacotes",
     agenda: "Agenda",
+    equipamentos: "Equipamentos",
     clientes: "Clientes",
     entregas: "Entregas",
     anuncios: "Anúncios",
@@ -73,29 +100,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const currentTitle = PAGE_TITLES[getActiveItem()] ?? "CRM";
 
   const handleItemClick = (item: string) => {
-    const routes: Record<string, string> = {
-      inicio: "/inicio",
-      leads: "/leads",
-      tarefas: "/tarefas",
-      relatorios: "/relatorios",
-      catalogo: "/catalogo",
-      agenda: "/agenda",
-      clientes: "/clientes",
-      entregas: "/entregas",
-      anuncios: "/anuncios",
-      contratos: "/contratos",
-      financeiro: "/financeiro",
-      "financeiro/cobrancas": "/financeiro/cobrancas",
-      "financeiro/despesas": "/financeiro/despesas",
-      admin: "/admin",
-      ia: "/ia",
-      whatsapp: "/whatsapp",
-      inbox: "/inbox",
-      integracoes: "/integracoes",
-      estudio: "/estudio",
-      "estudio/calendario": "/estudio/calendario",
-    };
-    navigate(routes[item] || "/leads");
+    navigate(DASHBOARD_ROUTES[item] || "/leads");
   };
 
   const handleStopImpersonation = () => {
