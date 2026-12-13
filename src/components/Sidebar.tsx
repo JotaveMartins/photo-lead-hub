@@ -1,5 +1,7 @@
+import { Link } from "react-router-dom";
 import { useReviewLocale } from "@/i18n/ReviewLocale";
 import {
+  GraduationCap,
   Users,
   CheckSquare,
   LogOut,
@@ -42,6 +44,7 @@ import { BRAND } from "@/lib/brand";
 
 interface SidebarProps {
   activeItem: string;
+  sectionTitle?: string;
   onItemClick: (item: string) => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
@@ -82,7 +85,7 @@ const adminMenuItems: MenuItem[] = [
   { id: 'estudio', label: 'Estúdio IA', icon: Sparkles },
 ];
 
-const Sidebar = ({ activeItem, onItemClick, mobileOpen = false, onMobileClose }: SidebarProps) => {
+const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, onMobileClose }: SidebarProps) => {
   const { t } = useReviewLocale();
   const { signOut } = useAuth();
   const { isAdmin, isTester, hasEstudio } = useUserRole();
@@ -251,6 +254,20 @@ const Sidebar = ({ activeItem, onItemClick, mobileOpen = false, onMobileClose }:
         </div>
 
        <nav className="flex-1 p-3 overflow-y-auto">
+          {!isImpersonating && (
+            <div className="mb-2 border-b border-sidebar-border pb-2">
+              {renderItem({ id: 'academy', label: 'Avanzo Academy', icon: GraduationCap })}
+              {sectionTitle && !['academy', 'inicio', 'admin'].includes(activeItem) && (
+                <Link
+                  to={`/academy?secao=${encodeURIComponent(activeItem)}`}
+                  onClick={onMobileClose}
+                  className="block py-1 pl-12 text-xs text-muted-foreground hover:text-primary"
+                >
+                  Aulas de {sectionTitle}
+                </Link>
+              )}
+            </div>
+          )}
           {isTester ? (
             <div className="space-y-0.5">
               {renderItem({ id: 'estudio', label: 'Estúdio IA', icon: Sparkles })}

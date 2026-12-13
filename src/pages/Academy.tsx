@@ -13,7 +13,9 @@ import { supabase as db } from "@/integrations/supabase/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DASHBOARD_ROUTES } from "@/components/DashboardLayout";
+import DashboardLayout, {
+  DASHBOARD_ROUTES,
+} from "@/components/DashboardLayout";
 
 type AcademyModule = "crm" | "growth" | "comercial";
 const modules = new Map<AcademyModule, string>([
@@ -61,6 +63,7 @@ function useSave() {
 }
 export default function Academy() {
   const { user, loading, signIn, signOut } = useAuth();
+  const access = useAccountAccess();
   const login = useMutation({
     mutationFn: async (form: FormData) => {
       const { error } = await signIn(
@@ -70,7 +73,29 @@ export default function Academy() {
       if (error) throw error;
     },
   });
-  if (loading) return <p>Carregando…</p>;
+  if (loading || (user && access.isLoading)) return <p>Carregando…</p>;
+  if (user && access.data?.allowed) {
+    return (
+      <DashboardLayout>
+        <section className="relative mx-auto max-w-6xl space-y-6">
+          <header className="flex items-center gap-4">
+            <div className="rounded-xl bg-primary/10 p-3 text-primary">
+              <GraduationCap size={30} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                Avanzo Academy
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Explore as trilhas e acompanhe seu progresso.
+              </p>
+            </div>
+          </header>
+          <Catalog key={user.id} uid={user.id} />
+        </section>
+      </DashboardLayout>
+    );
+  }
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-10">
       <header className="flex items-center gap-3">
@@ -116,44 +141,60 @@ function Catalog({ uid }: { uid: string }) {
   const account = useAccountAccess();
   const [chosen, choose] = useState<AcademyModule | "">("");
   const [admin, manage] = useState(false);
-  const query = useQuery({
-    queryKey: ["academy", uid, account.data?.status],
-    refetchInterval: 30000,
-    gcTime: 0,
-    queryFn: async () => {
-      const [allowed, lessons, progress, students] = await Promise.all([
-        read<AcademyModule[]>(academyDb.rpc("academy_modules")),
-        read<Lesson[]>(
-          academyDb
-            .from("academy_lessons")
-            .select("*")
-            .order("track")
-            .order("position")
-            .order("title"),
-        ),
-        read<Array<{ lesson_id: string }>>(
-          academyDb.from("academy_progress").select("lesson_id"),
-        ),
-        read<Array<{ project_start: string | null }>>(
-          academyDb.from("academy_students").select("*").eq("user_id", uid),
-        ),
-      ]);
-      return {
-        allowed,
-        lessons,
-        done: new Set(progress.map((p) => p.lesson_id)),
-        start: students[0]?.project_start,
-      };
-    },
+  const options = { refetchInterval: 30000, gcTime: 0, retry: false } as const;
+  const key = ["academy", uid, account.data?.status];
+  const permissions = useQuery({
+    ...options,
+    queryKey: [...key, "modules"],
+    queryFn: () => read<AcademyModule[]>(academyDb.rpc("academy_modules")),
   });
-  if (query.isError)
-    return (
-      <Button onClick={() => query.refetch()}>
-        Falha ao carregar. Tentar novamente
-      </Button>
-    );
-  if (!query.data) return <p>Carregando aulas…</p>;
-  const { allowed, lessons, done, start } = query.data;
+  const catalog = useQuery({
+    ...options,
+    queryKey: [...key, "lessons"],
+    queryFn: () =>
+      read<Lesson[]>(
+        academyDb
+          .from("academy_lessons")
+          .select("*")
+          .order("track")
+          .order("position")
+          .order("title"),
+      ),
+  });
+  const progress = useQuery({
+    ...options,
+    queryKey: [...key, "progress"],
+    queryFn: () =>
+      read<Array<{ lesson_id: string }>>(
+        academyDb.from("academy_progress").select("lesson_id"),
+      ),
+  });
+  const project = useQuery({
+    ...options,
+    queryKey: [...key, "project"],
+    queryFn: () =>
+      read<Array<{ project_start: string | null }>>(
+        academyDb
+          .from("academy_students")
+          .select("project_start")
+          .eq("user_id", uid),
+      ),
+  });
+  const allowed = permissions.isError ? [] : (permissions.data ?? []);
+  const lessons = catalog.data ?? [];
+  const done = new Set(progress.data?.map((p) => p.lesson_id));
+  const start = project.data?.[0]?.project_start;
+  const failed = [permissions, catalog, progress, project].filter(
+    (q) => q.isError,
+  );
+  const unavailable = permissions.isError || catalog.isError;
+  const missingSchema = failed.some((q) =>
+    ["PGRST202", "PGRST205", "42P01", "42883"].includes(
+      (q.error as { code?: string })?.code ?? "",
+    ),
+  );
+  const ready = !unavailable && !!permissions.data && !!catalog.data;
+  const hasProgress = !!progress.data && !progress.isError;
   const current = chosen && allowed.includes(chosen) ? chosen : allowed[0];
   const visible = lessons.filter(
     (l) =>
@@ -164,7 +205,7 @@ function Catalog({ uid }: { uid: string }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-4">
-        {account.data?.allowed && (
+        {section && account.data?.allowed && (
           <Link
             className="text-primary"
             to={DASHBOARD_ROUTES[section || ""] || "/inicio"}
@@ -172,13 +213,47 @@ function Catalog({ uid }: { uid: string }) {
             ← Voltar ao CRM
           </Link>
         )}
-        {account.data?.status === "admin" && (
+        {ready && account.data?.status === "admin" && (
           <Button variant="outline" onClick={() => manage(!admin)}>
             {admin ? "Ver aulas" : "Administrar Academy"}
           </Button>
         )}
       </div>
-      {admin && account.data?.status === "admin" ? (
+      {failed.length > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5"
+        >
+          <div>
+            <h2 className="font-semibold">
+              {missingSchema
+                ? "Configuração da Academy pendente"
+                : unavailable
+                  ? "Não foi possível consultar o catálogo"
+                  : "Alguns dados estão indisponíveis"}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {missingSchema
+                ? "O banco deste ambiente ainda não disponibilizou todos os recursos da Academy. Avise o administrador."
+                : unavailable
+                  ? "Confira a conexão e tente novamente."
+                  : [
+                      progress.isError && "Progresso indisponível.",
+                      project.isError && "Data de início indisponível.",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => failed.forEach((q) => void q.refetch())}
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+      {ready && admin && account.data?.status === "admin" ? (
         <Administration lessons={lessons} />
       ) : (
         <>
@@ -186,9 +261,9 @@ function Catalog({ uid }: { uid: string }) {
             {Array.from(modules, ([id, name]) => (
               <button
                 key={id}
-                disabled={!allowed.includes(id)}
+                disabled={!ready || !allowed.includes(id)}
                 className={
-                  panel +
+                  "rounded-xl border bg-card p-5 transition-colors enabled:hover:border-primary/60" +
                   " text-left font-semibold disabled:text-muted-foreground " +
                   (!section && current === id
                     ? "border-primary bg-primary/5"
@@ -199,9 +274,21 @@ function Catalog({ uid }: { uid: string }) {
                   setParams({});
                 }}
               >
-                {name}
-                {!allowed.includes(id) && (
-                  <span className="flex items-center gap-1 text-sm">
+                <span className="block text-base">{name}</span>
+                {!permissions.data || permissions.isError ? (
+                  <span className="mt-2 block text-sm font-normal">
+                    {permissions.isError
+                      ? "Acesso indisponível"
+                      : "Verificando acesso…"}
+                  </span>
+                ) : allowed.includes(id) ? (
+                  <span className="mt-2 block text-sm font-normal text-primary">
+                    {catalog.data
+                      ? lessons.filter((l) => l.module === id).length + " aulas"
+                      : "Liberado"}
+                  </span>
+                ) : (
+                  <span className="mt-2 flex items-center gap-1 text-sm font-normal">
                     <Lock size={14} />
                     Bloqueado
                   </span>
@@ -217,7 +304,9 @@ function Catalog({ uid }: { uid: string }) {
               </Button>
             </div>
           )}
-          {!visible.length ? (
+          {unavailable ? null : !ready ? (
+            <p>Carregando aulas…</p>
+          ) : !visible.length ? (
             <p>
               {allowed.length
                 ? "Nenhuma aula disponível nesta seleção."
@@ -225,14 +314,18 @@ function Catalog({ uid }: { uid: string }) {
             </p>
           ) : (
             <>
-              <p>
-                {completed} de {visible.length} aulas concluídas
-              </p>
-              <progress
-                className="w-full accent-primary"
-                max={visible.length}
-                value={completed}
-              />
+              {hasProgress && (
+                <>
+                  <p>
+                    {completed} de {visible.length} aulas concluídas
+                  </p>
+                  <progress
+                    className="w-full accent-primary"
+                    max={visible.length}
+                    value={completed}
+                  />
+                </>
+              )}
               {visible.map((lesson, i) => (
                 <div key={lesson.id} className="space-y-3">
                   {visible[i - 1]?.track !== lesson.track && (
@@ -241,7 +334,7 @@ function Catalog({ uid }: { uid: string }) {
                   <LessonCard
                     lesson={lesson}
                     start={start}
-                    done={done.has(lesson.id)}
+                    done={hasProgress ? done.has(lesson.id) : undefined}
                     uid={uid}
                   />
                 </div>
@@ -261,7 +354,7 @@ function LessonCard({
 }: {
   lesson: Lesson;
   start?: string | null;
-  done: boolean;
+  done?: boolean;
   uid: string;
 }) {
   const [open, toggle] = useState(false);
@@ -321,16 +414,25 @@ function LessonCard({
         </Button>
         <Button
           variant="outline"
-          disabled={save.isPending}
+          disabled={save.isPending || done === undefined}
           onClick={() =>
             save.mutate(() =>
               done
-                ? academyDb.from("academy_progress").delete().eq("lesson_id", l.id)
-                : academyDb.from("academy_progress").insert({ lesson_id: l.id }),
+                ? academyDb
+                    .from("academy_progress")
+                    .delete()
+                    .eq("lesson_id", l.id)
+                : academyDb
+                    .from("academy_progress")
+                    .insert({ lesson_id: l.id }),
             )
           }
         >
-          {done ? "✓ Concluída · Desfazer" : "Marcar como concluída"}
+          {done === undefined
+            ? "Progresso indisponível"
+            : done
+              ? "✓ Concluída · Desfazer"
+              : "Marcar como concluída"}
         </Button>
       </div>
     </article>
@@ -354,13 +456,11 @@ function Administration({ lessons }: { lessons: Lesson[] }) {
     const f = new FormData(e.currentTarget);
     save.mutate(
       () =>
-        academyDb
-          .from("academy_students")
-          .upsert({
-            user_id: id,
-            modules: f.getAll("module").map(String),
-            project_start: String(f.get("start")) || null,
-          }),
+        academyDb.from("academy_students").upsert({
+          user_id: id,
+          modules: f.getAll("module").map(String),
+          project_start: String(f.get("start")) || null,
+        }),
       { onSuccess: () => toast.success("Acesso salvo") },
     );
   }
@@ -506,9 +606,11 @@ function LessonEditor({ lesson: l }: { lesson?: Lesson }) {
             defaultValue={l?.section || ""}
           >
             <option value="">Sem vínculo</option>
-            {Object.keys(DASHBOARD_ROUTES).map((k) => (
-              <option key={k}>{k}</option>
-            ))}
+            {Object.keys(DASHBOARD_ROUTES)
+              .filter((k) => k !== "academy")
+              .map((k) => (
+                <option key={k}>{k}</option>
+              ))}
           </select>
         </label>
         <label>

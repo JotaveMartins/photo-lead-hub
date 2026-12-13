@@ -10,3 +10,8 @@ describe("navegação de Equipamentos", () => {
     expect(dashboardActiveItem("/equipamentos")).toBe("equipamentos");
   });
 });
+
+it("mantém a Academy ativa na barra lateral", () => {
+  expect(DASHBOARD_ROUTES.academy).toBe("/academy");
+  expect(dashboardActiveItem("/academy")).toBe("academy");
+});
