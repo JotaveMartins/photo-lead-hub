@@ -148,6 +148,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
       </div>
       <main className="lg:ml-64 px-3 py-4 sm:p-6 lg:p-8">
         <div className="fixed top-0 right-0 w-[500px] h-[500px] bg-gradient-glow pointer-events-none opacity-50" />
+        {!isImpersonating && <button className="relative mb-3 text-sm font-medium text-primary hover:underline" onClick={() => navigate(`/academy?secao=${encodeURIComponent(getActiveItem())}`)}>Avanzo Academy · Aulas de {currentTitle}</button>}
         <TrialBanner impersonating={isImpersonating} />
         {children}
       </main>

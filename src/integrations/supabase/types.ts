@@ -14,6 +14,74 @@ export type Database = {
   }
   public: {
     Tables: {
+      academy_students: {
+        Row: {
+          user_id: string
+          modules: string[]
+          project_start: string | null
+        }
+        Insert: {
+          user_id: string
+          modules?: string[]
+          project_start?: string | null
+        }
+        Update: {
+          user_id?: string
+          modules?: string[]
+          project_start?: string | null
+        }
+        Relationships: []
+      }
+      academy_lessons: {
+        Row: {
+          id: string
+          module: string
+          title: string
+          section: string | null
+          track: string
+          position: number
+          due_days: number | null
+          video: string | null
+          pdf: string | null
+        }
+        Insert: {
+          id?: string
+          module: string
+          title: string
+          section?: string | null
+          track: string
+          position: number
+          due_days?: number | null
+          video?: string | null
+          pdf?: string | null
+        }
+        Update: {
+          id?: string
+          module?: string
+          title?: string
+          section?: string | null
+          track?: string
+          position?: number
+          due_days?: number | null
+          video?: string | null
+          pdf?: string | null
+        }
+        Relationships: []
+      }
+      academy_progress: {
+        Row: {
+          lesson_id: string
+          user_id: string
+          completed_at: string
+        }
+        Insert: {
+          lesson_id: string
+        }
+        Update: {
+          lesson_id?: string
+        }
+        Relationships: []
+      }
       ai_config: {
         Row: {
           ai_buffer_seconds: number
@@ -2857,6 +2925,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      academy_modules: { Args: Record<PropertyKey, never>; Returns: string[] }
       admin_list_crm_access: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_manage_crm_access: {
         Args: {
