@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Concluído
+- Compilação da Academy na prévia principal corrigida sem aplicar sua migração em produção
 - Filtro por campanha no kanban: grupo Campanha no painel de Filtros, chips, URL e visões salvas (v3.21.0)
 - Canal, subcanal e campanha em Leads e gatilhos da Inbox; Tráfego Pago com Meta Ads/Google Ads, filtros e webhook (v3.20.0)
 - Navegação de Equipamentos corrigida para abrir a página própria, com item e título ativos (v3.20.0)

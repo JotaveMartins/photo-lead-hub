@@ -10,17 +10,31 @@ import {
   useAdminAccountAccess,
 } from "@/hooks/useAccountAccess";
 import { supabase as db } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DASHBOARD_ROUTES } from "@/components/DashboardLayout";
 
-const modules = new Map([
+type AcademyModule = "crm" | "growth" | "comercial";
+const modules = new Map<AcademyModule, string>([
   ["crm", "CRM"],
   ["growth", "Growth"],
   ["comercial", "Comercial Assertivo"],
 ]);
-type Lesson = Tables<"academy_lessons">;
+type Lesson = {
+  id: string;
+  module: AcademyModule;
+  title: string;
+  section: string | null;
+  track: string;
+  position: number;
+  due_days: number | null;
+  video: string | null;
+  pdf: string | null;
+};
+// A migração fica isolada na homologação; os tipos gerados da produção ainda
+// não conhecem as tabelas da Academy. Mantemos o contrato local até a promoção.
+const academyDb = db as unknown as SupabaseClient<any>;
 const bucket = db.storage.from("academy");
 const selectStyle = "block w-full rounded-md border bg-background p-2";
 const panel = "rounded-xl border bg-card p-5 space-y-4";
@@ -100,7 +114,7 @@ function Catalog({ uid }: { uid: string }) {
   const [params, setParams] = useSearchParams();
   const section = params.get("secao");
   const account = useAccountAccess();
-  const [chosen, choose] = useState("");
+  const [chosen, choose] = useState<AcademyModule | "">("");
   const [admin, manage] = useState(false);
   const query = useQuery({
     queryKey: ["academy", uid, account.data?.status],
@@ -108,17 +122,21 @@ function Catalog({ uid }: { uid: string }) {
     gcTime: 0,
     queryFn: async () => {
       const [allowed, lessons, progress, students] = await Promise.all([
-        read(db.rpc("academy_modules")),
-        read(
-          db
+        read<AcademyModule[]>(academyDb.rpc("academy_modules")),
+        read<Lesson[]>(
+          academyDb
             .from("academy_lessons")
             .select("*")
             .order("track")
             .order("position")
             .order("title"),
         ),
-        read(db.from("academy_progress").select("lesson_id")),
-        read(db.from("academy_students").select("*").eq("user_id", uid)),
+        read<Array<{ lesson_id: string }>>(
+          academyDb.from("academy_progress").select("lesson_id"),
+        ),
+        read<Array<{ project_start: string | null }>>(
+          academyDb.from("academy_students").select("*").eq("user_id", uid),
+        ),
       ]);
       return {
         allowed,
@@ -136,7 +154,7 @@ function Catalog({ uid }: { uid: string }) {
     );
   if (!query.data) return <p>Carregando aulas…</p>;
   const { allowed, lessons, done, start } = query.data;
-  const current = allowed.includes(chosen) ? chosen : allowed[0];
+  const current = chosen && allowed.includes(chosen) ? chosen : allowed[0];
   const visible = lessons.filter(
     (l) =>
       allowed.includes(l.module) &&
@@ -307,8 +325,8 @@ function LessonCard({
           onClick={() =>
             save.mutate(() =>
               done
-                ? db.from("academy_progress").delete().eq("lesson_id", l.id)
-                : db.from("academy_progress").insert({ lesson_id: l.id }),
+                ? academyDb.from("academy_progress").delete().eq("lesson_id", l.id)
+                : academyDb.from("academy_progress").insert({ lesson_id: l.id }),
             )
           }
         >
@@ -326,7 +344,7 @@ function Administration({ lessons }: { lessons: Lesson[] }) {
     queryKey: ["academy", "student", id],
     enabled: !!id,
     queryFn: () =>
-      read(db.from("academy_students").select("*").eq("user_id", id)),
+      read(academyDb.from("academy_students").select("*").eq("user_id", id)),
   });
   const student = enrollment.data?.[0];
   const trial =
@@ -336,7 +354,7 @@ function Administration({ lessons }: { lessons: Lesson[] }) {
     const f = new FormData(e.currentTarget);
     save.mutate(
       () =>
-        db
+        academyDb
           .from("academy_students")
           .upsert({
             user_id: id,
@@ -450,8 +468,8 @@ function LessonEditor({ lesson: l }: { lesson?: Lesson }) {
           pdf: await upload("pdf", l?.pdf),
         };
         return l
-          ? db.from("academy_lessons").update(row).eq("id", l.id)
-          : db.from("academy_lessons").insert(row);
+          ? academyDb.from("academy_lessons").update(row).eq("id", l.id)
+          : academyDb.from("academy_lessons").insert(row);
       },
       {
         onSuccess: () => {
@@ -551,7 +569,7 @@ function LessonEditor({ lesson: l }: { lesson?: Lesson }) {
           onClick={() => {
             if (confirm("Excluir a aula e todo o progresso associado?"))
               save.mutate(() =>
-                db.from("academy_lessons").delete().eq("id", l.id),
+                academyDb.from("academy_lessons").delete().eq("id", l.id),
               );
           }}
         >
