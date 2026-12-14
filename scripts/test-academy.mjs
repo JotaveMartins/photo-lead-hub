@@ -20,7 +20,7 @@ await db.exec(`
  create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;
  create function auth.role() returns text language sql as $$select 'authenticated'::text$$;
  create function public.has_role(uuid,text) returns boolean language sql as $$select current_setting('test.admin')::boolean$$;
- create table storage.buckets(id text,name text,public boolean,allowed_mime_types text[]);
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
  create table storage.objects(bucket_id text,name text);
  alter table storage.objects enable row level security;
  grant select,insert on storage.objects to authenticated;
@@ -28,13 +28,13 @@ await db.exec(`
  set test.admin='false';
  set test.uid='${user}';
  ${crm.slice(0, crm.indexOf("CREATE OR REPLACE FUNCTION public.admin_list_crm_access"))}
- ${migration("20261213120000_academy")}
+ ${migration("20261214180000_academy_lgpd")}
  insert into auth.users values ('${user}',now()),('${other}',now()-interval '61 days');
  set role authenticated;
  set test.admin='true';
  insert into academy_students(user_id,modules) values ('${user}','{growth}'),('${other}','{crm}');
- insert into academy_lessons(module,title,track,position,pdf)
- select m,m,'A',1,m||'/file.pdf' from unnest(array['crm','growth','comercial']) m;
+ insert into academy_lessons(module,title,track,position,pdf,video_url)
+ select m,m,'A',1,m||'/file.pdf','https://vimeo.com/1' from unnest(array['crm','growth','comercial']) m;
  insert into storage.objects select 'academy',pdf from academy_lessons;
  set test.admin='false';
 `);
@@ -71,4 +71,35 @@ assert.deepEqual(await rows("select module from academy_lessons"), [
 assert.deepEqual(await rows("select name from storage.objects"), [
   { name: "growth/file.pdf" },
 ]);
+// Link de vídeo precisa ser https e PDF precisa ficar na pasta do módulo.
+await db.exec("set test.admin='true'");
+await assert.rejects(
+  db.exec("insert into academy_lessons(module,title,track,video_url) values('crm','x','A','javascript:alert(1)')"),
+  /check constraint/,
+);
+await assert.rejects(
+  db.exec("insert into academy_lessons(module,title,track,pdf) values('crm','x','A','growth/a.pdf')"),
+  /check constraint/,
+);
+await db.exec("set test.admin='false'");
+// LGPD: aceite só da própria conta, sem editar nem apagar, e com o termo marcado.
+await db.exec(
+  "insert into lgpd_consents(terms_version,accepted_terms,marketing_consent) values('v1',true,true)",
+);
+assert.equal((await rows("select user_id from lgpd_consents"))[0].user_id, user);
+await assert.rejects(
+  db.exec("insert into lgpd_consents(terms_version,accepted_terms) values('v1',false)"),
+  /check constraint/,
+);
+await assert.rejects(
+  db.exec(`insert into lgpd_consents(user_id,terms_version,accepted_terms) values('${other}','v1',true)`),
+  /permission denied/,
+);
+await assert.rejects(db.exec("update lgpd_consents set marketing_consent=false"), /permission denied/);
+await assert.rejects(db.exec("delete from lgpd_consents"), /permission denied/);
+await db.exec(`set test.uid='${other}'`);
+assert.deepEqual(await rows("select * from lgpd_consents"), []);
+await db.exec("set test.admin='true'");
+assert.equal((await rows("select * from lgpd_consents")).length, 1);
+console.log("academy + lgpd: ok");
 await db.close();

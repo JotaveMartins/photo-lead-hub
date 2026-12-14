@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Concluído
+- Avanzo Academy com vídeo por link (Panda, Vimeo, YouTube) e player no CRM, lista de aulas com progresso e prazos, painel admin em abas; aceite LGPD versionado com autorização separada para cases e anúncios e página /termos (migração 0030 pendente de aplicação)
 - Compilação da Academy na prévia principal corrigida sem aplicar sua migração em produção
 - Filtro por campanha no kanban: grupo Campanha no painel de Filtros, chips, URL e visões salvas (v3.21.0)
 - Canal, subcanal e campanha em Leads e gatilhos da Inbox; Tráfego Pago com Meta Ads/Google Ads, filtros e webhook (v3.20.0)

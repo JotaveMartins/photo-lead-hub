@@ -44,6 +44,9 @@ vi.mock("@/integrations/supabase/client", () => ({
                 track: "Início",
                 module: "crm",
                 due_days: 2,
+                                video_url: "https://youtu.be/abcdefghijk",
+                pdf: null,
+                description: null,
               })),
     }),
   },
@@ -57,8 +60,12 @@ it("filtra a seção, calcula o prazo na virada do ano e mantém os outros módu
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByText("Tutorial leads");
+  expect((await screen.findAllByText("Tutorial leads")).length).toBeGreaterThan(0);
   expect(screen.queryByText("Tutorial agenda")).toBeNull();
+  expect(screen.getByTitle("Tutorial leads")).toHaveAttribute(
+    "src",
+    expect.stringContaining("youtube-nocookie.com/embed/abcdefghijk"),
+  );
   expect(screen.getByText(/Prazo 02\/01\/2027/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Growth/ })).toBeDisabled();
   expect(
@@ -66,7 +73,7 @@ it("filtra a seção, calcula o prazo na virada do ano e mantém os outros módu
   ).toBeDisabled();
   expect(screen.getByText(/1 de 1 aulas/)).toBeInTheDocument();
   fireEvent.click(screen.getByText("Todos os módulos"));
-  expect(screen.getByText("Tutorial agenda")).toBeInTheDocument();
+  expect(screen.getAllByText("Tutorial agenda").length).toBeGreaterThan(0);
   expect(screen.getByText(/1 de 2 aulas/)).toBeInTheDocument();
 });
 
@@ -88,7 +95,7 @@ it.each(["academy_progress", "academy_lessons"])(
       screen.getByText("Growth"),
     );
     if (table === "academy_progress") {
-      expect(await screen.findByText("Tutorial leads")).toBeInTheDocument();
+      expect((await screen.findAllByText("Tutorial leads")).length).toBeGreaterThan(0);
       expect(screen.queryByText("Marcar como concluída")).toBeNull();
     }
     failure.table = "";

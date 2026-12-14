@@ -7,6 +7,7 @@ import Sidebar from "@/components/Sidebar";
 import TrialBanner from "@/components/account/TrialBanner";
 import WelcomeModal from "@/components/WelcomeModal";
 import BusinessSegmentGate from "@/components/account/BusinessSegmentGate";
+import LgpdConsentGate from "@/components/account/LgpdConsentGate";
 import { X, Menu } from "lucide-react";
 import logo from "@/assets/logo.png";
 
@@ -156,6 +157,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         {children}
       </main>
       {!isTester && !isImpersonating && <WelcomeModal />}
+      {!isTester && !isImpersonating && <LgpdConsentGate />}
       {!isTester && !isImpersonating && <BusinessSegmentGate />}
     </div>
   );

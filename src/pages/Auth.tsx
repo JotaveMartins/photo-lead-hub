@@ -181,6 +181,13 @@ const Auth = ({ mode = "login" }: { mode?: "login" | "signup" }) => {
             </Button>
           </form>
 
+          {!isLogin && (
+            <p className="mt-4 text-center text-xs text-muted-foreground">
+              Ao criar a conta, você concorda com os{" "}
+              <a href="/termos" target="_blank" rel="noreferrer" className="text-primary underline">Termos de Uso e a Política de Privacidade</a>.
+            </p>
+          )}
+
           {/* Toggle */}
           <div className="mt-6 text-center">
             <button

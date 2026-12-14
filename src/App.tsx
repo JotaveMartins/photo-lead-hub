@@ -1,4 +1,5 @@
 import Academy from "./pages/Academy";
+import TermosPage from "./pages/TermosPage";
 import WhatsAppBioRedirectPage from "./pages/WhatsAppBioRedirectPage";
  import WhatsAppConfigPage from "./pages/WhatsAppConfigPage";
 import IntegracoesPage from "./pages/IntegracoesPage";
@@ -131,6 +132,7 @@ const AppRoutes = () => {
     <Routes>
       <Route path="/w/:slug" element={<WhatsAppBioRedirectPage />} />
       <Route path="/academy" element={<Academy />} />
+      <Route path="/termos" element={<TermosPage />} />
       <Route path="/auth" element={<Auth />} />
       <Route path="/oauth/google-calendar/callback" element={<GoogleCalendarOAuthCallbackPage />} />
       <Route path="/oauth/instagram/callback" element={<InstagramOAuthCallbackPage />} />
