@@ -14,6 +14,95 @@ export type Database = {
   }
   public: {
     Tables: {
+      academy_lessons: {
+        Row: {
+          created_at: string
+          description: string | null
+          due_days: number | null
+          id: string
+          module: string
+          pdf: string | null
+          position: number
+          section: string | null
+          title: string
+          track: string
+          video_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string | null
+          due_days?: number | null
+          id?: string
+          module: string
+          pdf?: string | null
+          position?: number
+          section?: string | null
+          title: string
+          track: string
+          video_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          due_days?: number | null
+          id?: string
+          module?: string
+          pdf?: string | null
+          position?: number
+          section?: string | null
+          title?: string
+          track?: string
+          video_url?: string | null
+        }
+        Relationships: []
+      }
+      academy_progress: {
+        Row: {
+          completed_at: string
+          lesson_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string
+          lesson_id: string
+          user_id?: string
+        }
+        Update: {
+          completed_at?: string
+          lesson_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "academy_progress_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "academy_lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      academy_students: {
+        Row: {
+          modules: string[]
+          project_start: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          modules?: string[]
+          project_start?: string | null
+          user_id: string
+        }
+        Update: {
+          modules?: string[]
+          project_start?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_config: {
         Row: {
           ai_buffer_seconds: number
@@ -2025,6 +2114,37 @@ export type Database = {
           },
         ]
       }
+      lgpd_consents: {
+        Row: {
+          accepted_at: string
+          accepted_terms: boolean
+          id: string
+          marketing_consent: boolean
+          terms_version: string
+          user_agent: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string
+          accepted_terms: boolean
+          id?: string
+          marketing_consent?: boolean
+          terms_version: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Update: {
+          accepted_at?: string
+          accepted_terms?: boolean
+          id?: string
+          marketing_consent?: boolean
+          terms_version?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           content: string
@@ -2857,6 +2977,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      academy_modules: { Args: Record<PropertyKey, never>; Returns: string[] }
       admin_list_crm_access: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_manage_crm_access: {
         Args: {
