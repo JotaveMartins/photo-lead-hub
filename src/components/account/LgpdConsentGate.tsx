@@ -27,7 +27,7 @@ const LgpdConsentGate = () => {
       open={open}
       onOpenChange={() => undefined}
       required
-      initialMarketing={consent.data?.marketing_consent ?? false}
+      initialMarketing={consent.data?.marketing_consent ?? true}
     />
   );
 };

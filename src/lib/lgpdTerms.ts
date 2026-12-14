@@ -59,16 +59,15 @@ export const TERMS_SECTIONS: TermsSection[] = [
     ],
   },
   {
-    title: "8. Uso em cases, conteúdos e anúncios",
+    title: "8. Divulgação de resultados",
     paragraphs: [
-      "Se você marcar a autorização específica, a Avanzo Digital poderá usar o nome e a marca da sua empresa, logotipo, depoimentos, imagens de trabalhos já publicados e resultados obtidos com a assessoria (como números de leads, vendas e crescimento) em cases de sucesso, apresentações, redes sociais, site e anúncios pagos.",
-      "Não divulgamos dados financeiros detalhados, dados dos seus clientes nem informações sigilosas do contrato. A autorização é gratuita, vale enquanto você não revogar e pode ser retirada a qualquer momento para usos futuros.",
+      "Para mostrar o nosso trabalho, a Avanzo Digital pode citar o nome e a marca da sua empresa e os resultados obtidos com a assessoria em conteúdos, apresentações e materiais de divulgação.",
+      "Não divulgamos dados financeiros detalhados, dados dos seus clientes nem informações sigilosas do contrato. Se preferir que sua empresa não seja citada, é só desmarcar essa opção em Privacidade e termos, a qualquer momento.",
     ],
   },
 ];
 
-export const CONSENT_TERMS_LABEL =
-  "Li e aceito os Termos de Uso e a Política de Privacidade, incluindo o uso dos meus dados para prestar e melhorar o trabalho da Avanzo Digital.";
+export const CONSENT_TERMS_LABEL = "Li e aceito os Termos de Uso e a Política de Privacidade.";
 
-export const CONSENT_MARKETING_LABEL =
-  "Autorizo a Avanzo Digital a usar o nome e a marca da minha empresa, depoimentos e resultados obtidos em cases, conteúdos e anúncios.";
+/** Só aparece em Privacidade e termos, para quem quiser deixar de ser citado. */
+export const CONSENT_MARKETING_LABEL = "Permitir que a Avanzo Digital cite minha empresa e os resultados do trabalho em seus materiais.";

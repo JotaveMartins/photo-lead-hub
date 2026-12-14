@@ -13,7 +13,7 @@ import { useSaveLgpdConsent } from "@/hooks/useLgpdConsent";
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Sem aceite da versão atual não dá para fechar. */
+  /** Sem aceite da versão atual não dá para fechar. No aceite, a citação em materiais segue o item 8 dos termos. */
   required?: boolean;
   initialMarketing?: boolean;
 }
@@ -67,7 +67,7 @@ const LgpdConsentDialog = ({ open, onOpenChange, required = false, initialMarket
           <DialogDescription>
             {required
               ? "Para continuar usando o CRM, leia e aceite como tratamos os seus dados, conforme a LGPD."
-              : "Você pode mudar a autorização de uso em cases e anúncios quando quiser."}
+              : "Escolha se a sua empresa pode ser citada nos materiais da Avanzo Digital."}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="h-64 rounded-lg border border-border bg-muted/30 p-4">
@@ -83,13 +83,12 @@ const LgpdConsentDialog = ({ open, onOpenChange, required = false, initialMarket
               </span>
             </label>
           )}
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
-            <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} aria-label="Autorizo uso em cases e anúncios" className="mt-0.5" />
-            <span>
-              {CONSENT_MARKETING_LABEL}
-              <span className="mt-1 block text-xs text-muted-foreground">Opcional. Pode ser revogado a qualquer momento.</span>
-            </span>
-          </label>
+          {!required && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
+              <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} aria-label="Permitir citação nos materiais" className="mt-0.5" />
+              <span>{CONSENT_MARKETING_LABEL}</span>
+            </label>
+          )}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           {!required && (

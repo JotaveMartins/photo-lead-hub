@@ -34,7 +34,7 @@ const TermosPage = () => {
               {current ? (
                 <p>
                   Você aceitou esta versão em {format(parseISO(current.accepted_at), "dd/MM/yyyy 'às' HH:mm")}.{" "}
-                  Uso em cases e anúncios: <strong>{current.marketing_consent ? "autorizado" : "não autorizado"}</strong>.
+                  Citação da sua empresa nos materiais: <strong>{current.marketing_consent ? "permitida" : "não permitida"}</strong>.
                 </p>
               ) : (
                 <p>Você ainda não aceitou esta versão. O aceite é pedido ao entrar no CRM.</p>
@@ -42,7 +42,7 @@ const TermosPage = () => {
             </div>
             {current && (
               <Button variant="outline" onClick={() => setEditing(true)}>
-                Alterar autorização
+                Alterar preferência
               </Button>
             )}
           </section>

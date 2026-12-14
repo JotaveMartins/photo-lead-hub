@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("exige o aceite dos termos e grava a autorização de cases separada", async () => {
+it("exige o aceite com uma única caixa e registra a citação conforme os termos", async () => {
   renderGate();
   const accept = await screen.findByRole("button", { name: "Aceitar e continuar" });
   expect(accept).toBeDisabled();
@@ -56,8 +56,9 @@ it("exige o aceite dos termos e grava a autorização de cases separada", async 
   expect(state.inserted[0]).toMatchObject({
     terms_version: TERMS_VERSION,
     accepted_terms: true,
-    marketing_consent: false,
+    marketing_consent: true,
   });
+  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
 });
 
 it("não pede de novo quando a versão vigente já foi aceita", async () => {
@@ -68,10 +69,12 @@ it("não pede de novo quando a versão vigente já foi aceita", async () => {
 });
 
 it("pede de novo quando os termos mudam de versão", async () => {
-  state.rows = [{ terms_version: "2020-01-01", marketing_consent: true, accepted_at: "2020-01-01T10:00:00Z" }];
+  state.rows = [{ terms_version: "2020-01-01", marketing_consent: false, accepted_at: "2020-01-01T10:00:00Z" }];
   renderGate();
-  expect(await screen.findByText("Termos de uso e privacidade")).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: "Autorizo uso em cases e anúncios" })).toBeChecked();
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Aceito os termos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Aceitar e continuar" }));
+  // Quem tinha recusado a citação continua recusando na nova versão.
+  await waitFor(() => expect(state.inserted[0]).toMatchObject({ marketing_consent: false }));
 });
 
 it("não bloqueia ninguém se a tabela ainda não existir", async () => {
