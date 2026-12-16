@@ -30,7 +30,7 @@ function endpoint({ profiles = [{ user_id: owner, meta_ad_account_id: "act_123" 
 describe("BI account client URLs", () => {
   it("returns the official HTTPS route without leads or connected WhatsApp", async () => {
     const { accounts } = await (await endpoint().call()).json();
-    expect(accounts["123"]).toEqual({ in_crm: true, whatsapp_connected: false, leads: 0, client_url: `https://crm.avanzodigital.com.br/admin/clientes/${owner}` });
+    expect(accounts["123"]).toEqual({ in_crm: true, whatsapp_connected: false, leads: 0, daily: {}, client_url: `https://crm.avanzodigital.com.br/admin/clientes/${owner}` });
   });
   it("preserves lead counts and WhatsApp status", async () => {
     const { accounts } = await (await endpoint({ connected: true, count: 3 }).call(["  act_123 ", "123"])).json();
@@ -39,7 +39,7 @@ describe("BI account client URLs", () => {
   });
   it("returns null for an account without a mapping", async () => {
     const { accounts } = await (await endpoint({ profiles: [] }).call()).json();
-    expect(accounts["123"]).toEqual({ in_crm: false, whatsapp_connected: false, leads: 0, client_url: null });
+    expect(accounts["123"]).toEqual({ in_crm: false, whatsapp_connected: false, leads: 0, daily: {}, client_url: null });
   });
   it("returns null for ambiguous mappings and preserves in_crm", async () => {
     const { accounts } = await (await endpoint({ profiles: [{ user_id: owner, meta_ad_account_id: "123" }, { user_id: other, meta_ad_account_id: "act_123" }] }).call()).json();

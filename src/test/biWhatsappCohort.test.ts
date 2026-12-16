@@ -56,6 +56,12 @@ describe("coorte paga do CRM enviada ao BI", () => {
     const rows = [lead("before", { created_at: "2026-11-17T02:59:59Z" }), lead("start", { created_at: "2026-11-17T03:00:00Z" }), lead("end", { created_at: "2026-11-24T02:59:59.999999Z" }), lead("after", { created_at: "2026-11-24T03:00:00Z" }), lead("first-contact-day", { data_contato: "2026-11-17" }), lead("last-contact-day", { data_contato: "2026-11-23" })];
     expect((await (await endpoint(rows).call()).json()).accounts["123"].leads).toBe(4);
   });
+  it("quebra os leads por dia de contato ou de criação em São Paulo, somando o total", async () => {
+    const rows = [lead("c1", { data_contato: "2026-11-18" }), lead("c2", { data_contato: "2026-11-18" }), lead("late-night", { created_at: "2026-11-20T02:30:00Z" }), lead("morning", { created_at: "2026-11-20T12:00:00Z" })];
+    const info = (await (await endpoint(rows).call()).json()).accounts["123"];
+    expect(info.daily).toEqual({ "2026-11-18": 2, "2026-11-19": 1, "2026-11-20": 1 });
+    expect(Object.values(info.daily as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(info.leads);
+  });
   it("pagina os dois caminhos sem truncar a soma em mil", async () => {
     const rows = [...Array.from({ length: 1001 }, (_, i) => lead(`contact-${i}`, { data_contato: "2026-11-20" })), ...Array.from({ length: 6 }, (_, i) => lead(`fallback-${i}`))];
     expect((await (await endpoint(rows).call()).json()).accounts["123"].leads).toBe(1007);

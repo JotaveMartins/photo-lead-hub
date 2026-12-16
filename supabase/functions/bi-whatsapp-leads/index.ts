@@ -1,4 +1,5 @@
-// Leads Tráfego Pago pela data de contato (ou criação quando ausente), no período exato do BI.
+// Leads Tráfego Pago pela data de contato (ou criação quando ausente), no período exato do BI,
+// com o total por conta e a quebra diária (daily) para o gráfico de evolução do BI.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-api-key' }
 
@@ -28,8 +29,8 @@ Deno.serve(async (req) => {
 
   const norm = (s: string) => s.trim().replace(/^act_/i, '')
   const wanted = [...new Set(accounts.map(norm).filter(Boolean))]
-  const result: Record<string, { in_crm: boolean; whatsapp_connected: boolean; leads: number; client_url: string | null; mapping_ambiguous?: boolean }> = {}
-  for (const a of wanted) result[a] = { in_crm: false, whatsapp_connected: false, leads: 0, client_url: null }
+  const result: Record<string, { in_crm: boolean; whatsapp_connected: boolean; leads: number; daily: Record<string, number>; client_url: string | null; mapping_ambiguous?: boolean }> = {}
+  for (const a of wanted) result[a] = { in_crm: false, whatsapp_connected: false, leads: 0, daily: {}, client_url: null }
   const response = () => json({ accounts: result, date_basis: 'contact_or_created', period: { from, to }, timezone: 'America/Sao_Paulo' })
   if (!wanted.length) return response()
 
@@ -84,10 +85,12 @@ Deno.serve(async (req) => {
   nextDay.setUTCDate(nextDay.getUTCDate() + 1)
   const endExclusive = `${nextDay.toISOString().slice(0, 10)}T00:00:00-03:00`
   const seen = new Set<string>()
+  // Calendar day in São Paulo (UTC-3, no DST) so the BI chart can place each lead next to the Meta day.
+  const spDay = (iso: string) => new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10)
   // Disjoint branches implement COALESCE(data_contato, created_at) without OR double counting.
   for (const byContact of [true, false]) {
     for (let offset = 0; ; offset += 1000) {
-      let query = db.from('leads').select('id, user_id')
+      let query = db.from('leads').select('id, user_id, data_contato, created_at')
         .in('user_id', userIds).eq('origem', 'Tráfego Pago').is('deleted_at', null)
       query = byContact
         ? query.gte('data_contato', from).lte('data_contato', to)
@@ -97,7 +100,10 @@ Deno.serve(async (req) => {
       for (const lead of leads ?? []) {
         if (!seen.has(lead.id)) {
           seen.add(lead.id)
-          result[userToAcc.get(lead.user_id)!].leads++
+          const entry = result[userToAcc.get(lead.user_id)!]
+          entry.leads++
+          const day = byContact ? String(lead.data_contato).slice(0, 10) : spDay(String(lead.created_at))
+          entry.daily[day] = (entry.daily[day] ?? 0) + 1
         }
       }
       if (!leads || leads.length < 1000) break

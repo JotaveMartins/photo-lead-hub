@@ -16,14 +16,14 @@ A resposta confirma a semântica e o período no topo:
 
 ```json
 {
-  "accounts": { "123": { "in_crm": true, "whatsapp_connected": true, "leads": 9, "client_url": "https://crm.avanzodigital.com.br/admin/clientes/UUID" } },
+  "accounts": { "123": { "in_crm": true, "whatsapp_connected": true, "leads": 9, "daily": { "2026-11-18": 4, "2026-11-20": 5 }, "client_url": "https://crm.avanzodigital.com.br/admin/clientes/UUID" } },
   "date_basis": "contact_or_created",
   "period": { "from": "2026-11-17", "to": "2026-11-23" },
   "timezone": "America/Sao_Paulo"
 }
 ```
 
-O número 9 é apenas ilustrativo: não foi aplicada nenhuma correção fixa ao total do Flávio.
+`daily` traz a mesma contagem quebrada por dia (data de contato, ou dia de criação em São Paulo), usada no gráfico de evolução diária do BI; a soma dos dias é igual a `leads`. O número 9 é apenas ilustrativo: não foi aplicada nenhuma correção fixa ao total do Flávio.
 
 ## Relatórios do CRM
 
