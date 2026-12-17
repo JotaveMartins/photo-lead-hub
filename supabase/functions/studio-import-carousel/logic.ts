@@ -113,3 +113,127 @@ export async function addSlide(db: Db, input: { carousel_id: unknown; ordem: unk
   if (spError) throw spError;
   return { slide_id: slide.id as string, photo_id: photo.id as string };
 }
+
+// ---------------------------------------------------------------------------
+// Agendamento pedido pela Gestão Interna Avanzo (área de social media).
+// A Gestão Interna não tem conexão própria com o Instagram: ela usa a conexão já aprovada do CRM.
+// Só carrosséis criados por esta importação podem ser agendados, cancelados ou consultados por aqui.
+
+export const RENDER_BUCKET = "carousel-renders";
+const ACTIVE_STATUSES = ["agendado", "falhou"];
+const MIN_LEAD_MS = 5 * 60 * 1000;
+const MAX_AHEAD_MS = 75 * 24 * 60 * 60 * 1000;
+
+async function importedCarousel(db: Db, carouselId: unknown) {
+  const id = typeof carouselId === "string" ? carouselId : "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ImportError(400, 'Campo "carousel_id" inválido');
+  const { data: carousel, error } = await db.from("carousels").select("id, user_id, project_id").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!carousel) throw new ImportError(404, "Carrossel não encontrado");
+  const { data: project, error: projectError } = await db.from("projects").select("descricao").eq("id", carousel.project_id).maybeSingle();
+  if (projectError) throw projectError;
+  if (project?.descricao !== IMPORT_MARKER) throw new ImportError(403, "Só carrosséis criados por esta importação podem ser agendados por aqui");
+  return carousel as { id: string; user_id: string; project_id: string };
+}
+
+export function parseWhen(value: unknown, now = Date.now()): string {
+  const t = typeof value === "string" ? Date.parse(value) : NaN;
+  if (!Number.isFinite(t)) throw new ImportError(400, 'Campo "quando" deve ser uma data ISO com fuso');
+  if (t < now + MIN_LEAD_MS) throw new ImportError(400, "Agende com pelo menos 5 minutos de antecedência");
+  if (t > now + MAX_AHEAD_MS) throw new ImportError(400, "Agende no máximo 75 dias à frente");
+  return new Date(t).toISOString();
+}
+
+function isJpeg(bytes: Uint8Array) {
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+/**
+ * Prepara as imagens finais (JPEG, exigência do Instagram) e cria ou remarca o post agendado
+ * na conta do Instagram conectada ao dono do carrossel. A publicação continua com o run-scheduled-posts.
+ */
+export async function scheduleImport(db: Db, input: { carousel_id: unknown; quando: unknown }, now = Date.now()) {
+  const carousel = await importedCarousel(db, input.carousel_id);
+  const scheduledAt = parseWhen(input.quando, now);
+
+  const { data: slides, error: slidesError } = await db.from("carousel_slides")
+    .select("id, slide_order").eq("carousel_id", carousel.id).order("slide_order", { ascending: true });
+  if (slidesError) throw slidesError;
+  if (!slides?.length) throw new ImportError(409, "O carrossel ainda não tem lâminas");
+  if (slides.length > MAX_SLIDES) throw new ImportError(409, `O Instagram aceita no máximo ${MAX_SLIDES} imagens`);
+
+  const paths: string[] = [];
+  const meta: Array<Record<string, unknown>> = [];
+  for (const slide of slides) {
+    const { data: link, error: linkError } = await db.from("slide_photos").select("photo_id").eq("slide_id", slide.id).eq("position", 0).maybeSingle();
+    if (linkError) throw linkError;
+    const { data: photo, error: photoError } = await db.from("photos").select("storage_path").eq("id", link?.photo_id ?? "").maybeSingle();
+    if (photoError) throw photoError;
+    if (!photo?.storage_path) throw new ImportError(409, `A lâmina ${slide.slide_order} está sem imagem`);
+    const { data: file, error: dlError } = await db.storage.from(PHOTO_BUCKET).download(photo.storage_path);
+    if (dlError || !file) throw dlError ?? new Error("download vazio");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isJpeg(bytes)) throw new ImportError(415, `A lâmina ${slide.slide_order} precisa estar em JPEG para o Instagram`);
+    const path = `${carousel.user_id}/${carousel.id}/hub-${String(slide.slide_order).padStart(2, "0")}.jpg`;
+    const { error: upError } = await db.storage.from(RENDER_BUCKET).upload(path, bytes, { contentType: "image/jpeg", upsert: true });
+    if (upError) throw upError;
+    paths.push(path);
+    meta.push({ path, file_size: bytes.length, width: 1080, height: 1350, mime_type: "image/jpeg" });
+  }
+  const { error: renderError } = await db.from("carousels").update({ rendered_slides: paths, rendered_meta: meta }).eq("id", carousel.id);
+  if (renderError) throw renderError;
+
+  const { data: account, error: accountError } = await db.from("social_accounts")
+    .select("id, username").eq("user_id", carousel.user_id).eq("provider", "instagram").eq("status", "connected")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (accountError) throw accountError;
+  if (!account) throw new ImportError(409, "Nenhum Instagram conectado na conta do CRM");
+
+  const { data: current, error: currentError } = await db.from("scheduled_posts")
+    .select("id, status").eq("carousel_id", carousel.id).in("status", [...ACTIVE_STATUSES, "publicando", "publicado"])
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (currentError) throw currentError;
+  if (current && (current.status === "publicado" || current.status === "publicando")) {
+    throw new ImportError(409, "Este carrossel já foi publicado ou está publicando");
+  }
+  if (current) {
+    const { error } = await db.from("scheduled_posts")
+      .update({ scheduled_at: scheduledAt, status: "agendado", last_error: null, attempts: 0, social_account_id: account.id })
+      .eq("id", current.id);
+    if (error) throw error;
+    return { post_id: current.id as string, scheduled_at: scheduledAt, instagram: account.username ?? null };
+  }
+  const { data: post, error: postError } = await db.from("scheduled_posts").insert({
+    user_id: carousel.user_id, carousel_id: carousel.id, social_account_id: account.id,
+    scheduled_at: scheduledAt, timezone: "America/Sao_Paulo", status: "agendado",
+  }).select("id").single();
+  if (postError) throw postError;
+  return { post_id: post.id as string, scheduled_at: scheduledAt, instagram: account.username ?? null };
+}
+
+async function importedPost(db: Db, postId: unknown) {
+  const id = typeof postId === "string" ? postId : "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ImportError(400, 'Campo "post_id" inválido');
+  const { data: post, error } = await db.from("scheduled_posts")
+    .select("id, carousel_id, status, scheduled_at, published_at, instagram_permalink, last_error").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!post) throw new ImportError(404, "Agendamento não encontrado");
+  await importedCarousel(db, post.carousel_id);
+  return post;
+}
+
+export async function cancelSchedule(db: Db, input: { post_id: unknown }) {
+  const post = await importedPost(db, input.post_id);
+  if (!ACTIVE_STATUSES.includes(post.status)) throw new ImportError(409, `Não dá para cancelar um post com status "${post.status}"`);
+  const { error } = await db.from("scheduled_posts").update({ status: "cancelado" }).eq("id", post.id).in("status", ACTIVE_STATUSES);
+  if (error) throw error;
+  return { post_id: post.id as string, status: "cancelado" };
+}
+
+export async function scheduleStatus(db: Db, input: { post_id: unknown }) {
+  const post = await importedPost(db, input.post_id);
+  return {
+    post_id: post.id as string, status: post.status as string, scheduled_at: post.scheduled_at ?? null,
+    published_at: post.published_at ?? null, instagram_permalink: post.instagram_permalink ?? null, last_error: post.last_error ?? null,
+  };
+}
