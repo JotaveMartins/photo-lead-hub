@@ -46,7 +46,7 @@ import {
 } from "@/components/academy/shared";
 import { cn } from "@/lib/utils";
 import { toVideoEmbed } from "@/lib/videoEmbed";
-import logo from "@/assets/logo.png";
+import academyBanner from "@/assets/academy-banner.webp";
 
 export type { Lesson } from "@/components/academy/shared";
 
@@ -168,7 +168,9 @@ function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolea
     () => (permissions.isError ? [] : (permissions.data ?? [])),
     [permissions.isError, permissions.data],
   );
-  const lessons = useMemo(() => catalog.data ?? [], [catalog.data]);
+  const allLessons = useMemo(() => catalog.data ?? [], [catalog.data]);
+  // O administrador recebe também os rascunhos; a vitrine mostra só o que o aluno vê.
+  const lessons = useMemo(() => allLessons.filter((l) => l.published !== false), [allLessons]);
   const tracks = useMemo(() => showcase.data?.tracks ?? [], [showcase.data]);
   const done = useMemo(() => new Set(progress.data?.map((p) => p.lesson_id)), [progress.data]);
   const start = project.data?.[0]?.project_start;
@@ -276,7 +278,7 @@ function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolea
 
       {ready && isAdmin && adminOpen ? (
         <Administration
-          lessons={lessons}
+          lessons={allLessons}
           tracks={tracks}
           banner={showcase.data?.banner ?? null}
           coversReady={!!showcase.data}
@@ -304,27 +306,13 @@ function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolea
 function Banner({ banner }: { banner: string | null }) {
   const url = coverUrl(banner);
   const [broken, setBroken] = useState(false);
-  if (url && !broken) {
-    return (
-      <img
-        src={url}
-        alt="Avanzo Academy"
-        onError={() => setBroken(true)}
-        className="aspect-[24/7] max-h-[340px] w-full rounded-2xl border border-border object-cover"
-      />
-    );
-  }
   return (
-    <div className="relative flex aspect-[24/7] max-h-[340px] min-h-[160px] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-[radial-gradient(ellipse_at_top,hsl(222_70%_16%),hsl(222_47%_5%)_70%)]">
-      <div aria-hidden className="absolute inset-0 bg-gradient-glow opacity-70" />
-      <div className="relative flex items-center gap-4 px-6">
-        <img src={logo} alt="" className="h-14 w-14 object-contain sm:h-20 sm:w-20" />
-        <div>
-          <p className="font-display text-2xl font-bold tracking-tight sm:text-4xl">Avanzo Academy</p>
-          <p className="text-sm text-muted-foreground sm:text-base">Aprenda, aplique e acompanhe sua evolução.</p>
-        </div>
-      </div>
-    </div>
+    <img
+      src={url && !broken ? url : academyBanner}
+      alt="Avanzo Academy"
+      onError={() => setBroken(true)}
+      className="aspect-[3/1] max-h-[380px] w-full rounded-2xl border border-border object-cover"
+    />
   );
 }
 
@@ -368,9 +356,7 @@ function Home({
   const rows = MODULES.map((m) => ({
     ...m,
     open: allowed.includes(m.id),
-    groups: tracksOf(m.id, allowed.includes(m.id) ? lessons : [], tracks).filter(
-      (g) => g.lessons.length || !allowed.includes(m.id),
-    ),
+    groups: tracksOf(m.id, allowed.includes(m.id) ? lessons : [], tracks),
   }));
 
   return (
@@ -422,15 +408,12 @@ function Home({
                   </p>
                 )}
               </div>
-              {row.open && !row.groups.length ? (
+              {!row.groups.length ? (
                 <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-                  Novas aulas aparecem aqui assim que forem publicadas.
+                  {permissionsError && !row.open
+                    ? "Acesso indisponível no momento."
+                    : "Em breve. Os conteúdos desta área estão em produção."}
                 </p>
-              ) : !row.open && !row.groups.length ? (
-                <div className="flex items-center gap-3 rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-                  <Lock className="h-4 w-4" />
-                  {permissionsError ? "Acesso indisponível no momento." : "Área bloqueada. Fale com a equipe Avanzo para liberar."}
-                </div>
               ) : (
                 <div className="-mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-3">
                   {row.groups.map((g) => (
@@ -486,18 +469,24 @@ function TrackCard({
   onOpen: () => void;
 }) {
   const total = group.lessons.length;
+  const soon = !locked && total === 0;
   const completed = group.lessons.filter((l) => done.has(l.id)).length;
   const pct = total ? Math.round((completed / total) * 100) : 0;
   return (
     <button
       type="button"
-      disabled={locked}
+      disabled={locked || soon}
       onClick={onOpen}
-      aria-label={locked ? `${group.name} (bloqueado)` : group.name}
+      aria-label={locked ? `${group.name} (bloqueado)` : soon ? `${group.name} (em breve)` : group.name}
       className="group w-[150px] shrink-0 snap-start text-left sm:w-[190px] lg:w-[230px]"
     >
       <span className="relative block aspect-[3/4] overflow-hidden rounded-xl border border-border bg-card transition-all duration-200 group-enabled:group-hover:-translate-y-1 group-enabled:group-hover:border-primary/70 group-enabled:group-hover:shadow-glow">
-        <Cover group={group} className={cn(locked && "opacity-40 grayscale")} />
+        <Cover group={group} className={cn(locked && "opacity-40 grayscale", soon && "opacity-60")} />
+        {soon && (
+          <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2 py-0.5 text-[11px] font-medium text-primary">
+            Em breve
+          </span>
+        )}
         {locked && (
           <span className="absolute inset-0 flex items-center justify-center">
             <span className="rounded-full bg-background/80 p-3">
@@ -515,7 +504,9 @@ function TrackCard({
       <span className="block text-xs text-muted-foreground">
         {locked
           ? "Bloqueado"
-          : `${total} ${total === 1 ? "aula" : "aulas"}${hasProgress && total ? ` · ${pct}%` : ""}`}
+          : soon
+            ? "Em breve"
+            : `${total} ${total === 1 ? "aula" : "aulas"}${hasProgress && total ? ` · ${pct}%` : ""}`}
       </span>
     </button>
   );

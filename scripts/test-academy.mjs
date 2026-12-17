@@ -114,7 +114,29 @@ await assert.rejects(
 );
 await assert.rejects(db.exec("insert into academy_settings(id) values(false)"), /check constraint/);
 await db.exec("set test.admin='false'");
-assert.equal((await rows("select * from academy_tracks")).length, 1);
+assert.equal((await rows("select * from academy_tracks")).length, 13);
+// Grade inicial entra como rascunho: o aluno não vê; o administrador vê e só publica com vídeo ou PDF.
+assert.deepEqual(await rows("select module from academy_lessons"), [{ module: "crm" }]);
+await db.exec("set test.admin='true'");
+assert.equal((await rows("select * from academy_lessons where not published")).length, 17);
+await assert.rejects(
+  db.exec("update academy_lessons set published=true where title='Leads'"),
+  /check constraint/,
+);
+await db.exec("update academy_lessons set published=true, video_url='https://youtu.be/abcdefghijk' where title='Termos primordiais'");
+await db.exec("insert into academy_lessons(module,title,track,video_url) values('marketing','Tráfego','Meta Ads','https://vimeo.com/2')");
+await assert.rejects(
+  db.exec("insert into academy_lessons(module,title,track,video_url) values('outra','x','A','https://vimeo.com/2')"),
+  /check constraint/,
+);
+await db.exec("set test.admin='false'");
+assert.deepEqual(await rows("select title from academy_lessons"), [{ title: "crm" }]);
+await db.exec(`set test.uid='${user}'`);
+assert.deepEqual(await rows("select title from academy_lessons order by title"), [
+  { title: "Termos primordiais" },
+  { title: "growth" },
+]);
+await db.exec(`set test.uid='${other}'`);
 assert.equal((await rows("select banner from academy_settings")).length, 1);
 await assert.rejects(
   db.exec("insert into academy_tracks(module,name) values('growth','Invasor')"),

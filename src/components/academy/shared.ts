@@ -5,13 +5,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase as db } from "@/integrations/supabase/client";
 import { parseLocalDate } from "@/lib/utils";
 
-export type AcademyModule = "crm" | "growth" | "comercial";
+export type AcademyModule = "crm" | "growth" | "comercial" | "marketing" | "financas";
 
 /** Áreas da Academy, na ordem das fileiras da página inicial. */
 export const MODULES: Array<{ id: AcademyModule; name: string; description: string }> = [
   { id: "growth", name: "Growth", description: "Estratégias de aquisição e crescimento." },
   { id: "crm", name: "CRM", description: "Domine cada tela do CRM no dia a dia." },
   { id: "comercial", name: "Comercial Assertivo", description: "Processo de vendas que converte." },
+  { id: "marketing", name: "Marketing Avançado", description: "Campanhas, anúncios e posicionamento para vender mais." },
+  { id: "financas", name: "Gestão Financeira", description: "Controle de caixa, preço e lucro da sua empresa." },
 ];
 export const moduleName = (id: AcademyModule) => MODULES.find((m) => m.id === id)?.name ?? id;
 
@@ -26,6 +28,8 @@ export type Lesson = {
   due_days: number | null;
   video_url: string | null;
   pdf: string | null;
+  /** Rascunho (false) fica oculto para o aluno até ter vídeo ou PDF. */
+  published?: boolean;
 };
 
 /** Capa e ordem de um módulo (trilha). */

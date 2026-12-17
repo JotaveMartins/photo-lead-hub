@@ -82,7 +82,14 @@ export function Administration({
                     <li key={l.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                       <span className="w-10 text-muted-foreground">#{l.position}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{l.title}</span>
+                        <span className="flex items-center gap-2 font-medium">
+                          {l.title}
+                          {l.published === false && (
+                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
+                              Rascunho
+                            </span>
+                          )}
+                        </span>
                         <span className="text-xs text-muted-foreground">
                           {l.track}
                           {l.section ? ` · seção ${l.section}` : ""}
@@ -250,6 +257,7 @@ function LessonEditor({
   const [module, setModule] = useState<AcademyModule>(l?.module ?? "crm");
   const [section, setSection] = useState(l?.section ?? "");
   const [video, setVideo] = useState(l?.video_url ?? "");
+  const [published, setPublished] = useState(l?.published ?? true);
   const embed = toVideoEmbed(video);
   const sections = Object.keys(DASHBOARD_ROUTES)
     .filter((k) => k !== "academy")
@@ -262,7 +270,8 @@ function LessonEditor({
     const file = data.get("pdf") as File | null;
     if (!field("title") || !field("track")) return toast.error("Informe título e módulo.");
     if (video && !embed) return toast.error("Use um link do YouTube, Vimeo ou Panda Video.");
-    if (!video && !file?.size && !l?.pdf) return toast.error("Inclua o link do vídeo ou um PDF.");
+    if (published && !video && !file?.size && !l?.pdf)
+      return toast.error("Para publicar, inclua o link do vídeo ou um PDF. Ou desmarque Publicada para salvar como rascunho.");
     save.mutate(
       async () => {
         let pdf = l?.pdf ?? null;
@@ -280,6 +289,7 @@ function LessonEditor({
           due_days: field("days") ? Number(field("days")) : null,
           video_url: video.trim() || null,
           pdf,
+          published,
         };
         return l
           ? academyDb.from("academy_lessons").update(row).eq("id", l.id)
@@ -361,10 +371,19 @@ function LessonEditor({
           <Input id="lesson-pdf" type="file" name="pdf" accept="application/pdf" />
         </div>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <Checkbox checked={published} onCheckedChange={(v) => setPublished(v === true)} className="mt-0.5" />
+        <span>
+          Publicada
+          <span className="block text-xs text-muted-foreground">
+            Desmarcada, a aula fica como rascunho e o aluno não vê. Para publicar, precisa de vídeo ou PDF.
+          </span>
+        </span>
+      </label>
       <FormActions
         onCancel={onDone}
         loading={save.isPending}
-        submitLabel={l ? "Salvar alterações" : "Publicar aula"}
+        submitLabel={l ? "Salvar alterações" : published ? "Publicar aula" : "Salvar rascunho"}
       />
     </form>
   );
@@ -422,12 +441,12 @@ function Covers({
       <section className="space-y-3 rounded-xl border border-border bg-card p-5">
         <div>
           <h3 className="font-semibold">Banner da página inicial</h3>
-          <p className="text-sm text-muted-foreground">Imagem larga, de preferência 1920 x 560 px. PNG, JPG ou WebP até 5 MB.</p>
+          <p className="text-sm text-muted-foreground">Imagem larga no formato 3:1, de preferência 2172 x 724 px. PNG, JPG ou WebP até 5 MB.</p>
         </div>
         {bannerUrl ? (
-          <img src={bannerUrl} alt="Banner atual" className="aspect-[24/7] w-full max-w-3xl rounded-lg object-cover" />
+          <img src={bannerUrl} alt="Banner atual" className="aspect-[3/1] w-full max-w-3xl rounded-lg object-cover" />
         ) : (
-          <p className="text-sm text-muted-foreground">Sem banner próprio. A Academy usa o banner padrão com a marca Avanzo.</p>
+          <p className="text-sm text-muted-foreground">Sem banner enviado. A Academy usa o banner padrão da Avanzo Digital.</p>
         )}
         <div className="flex flex-wrap gap-2">
           <ImagePicker

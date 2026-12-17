@@ -52,7 +52,20 @@ vi.mock("@/integrations/supabase/client", () => ({
                                 video_url: "https://youtu.be/abcdefghijk",
                 pdf: null,
                 description: null,
-              })),
+              })).concat([
+                {
+                  section: "leads",
+                  id: "draft",
+                  title: "Aula em rascunho",
+                  track: "Início",
+                  module: "crm",
+                  due_days: null,
+                  video_url: null,
+                  pdf: null,
+                  description: null,
+                  published: false,
+                } as never,
+              ]),
     }),
   },
 }));
@@ -68,6 +81,7 @@ it("filtra a seção, calcula o prazo na virada do ano e navega entre as aulas",
   expect((await screen.findAllByText("Tutorial leads")).length).toBeGreaterThan(0);
   expect(screen.getByText("Aulas de Leads")).toBeInTheDocument();
   expect(screen.queryByText("Tutorial agenda")).toBeNull();
+  expect(screen.queryByText("Aula em rascunho")).toBeNull();
   expect(screen.getByTitle("Tutorial leads")).toHaveAttribute(
     "src",
     expect.stringContaining("youtube-nocookie.com/embed/abcdefghijk"),
@@ -81,7 +95,7 @@ it("filtra a seção, calcula o prazo na virada do ano e navega entre as aulas",
   expect(await screen.findByRole("button", { name: "Início" })).toBeEnabled();
   expect(screen.getByText(/1 de 2 aulas concluídas/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Termos primordiais (bloqueado)" })).toBeDisabled();
-  expect(screen.getByText(/Área bloqueada/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Em breve. Os conteúdos/)).toHaveLength(3);
   expect(screen.getByText("Continuar de onde parei")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Início" }));
@@ -109,7 +123,7 @@ it.each(["academy_progress", "academy_lessons"])(
       "Configuração da Academy pendente",
     );
     expect(screen.getByTestId("dashboard")).toContainElement(
-      screen.getByText("Aprenda, aplique e acompanhe sua evolução."),
+      screen.getByAltText("Avanzo Academy"),
     );
     if (table === "academy_progress") {
       expect(await screen.findByRole("button", { name: "Início" })).toHaveTextContent("2 aulas");
