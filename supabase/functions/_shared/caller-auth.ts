@@ -10,7 +10,7 @@ export type Caller =
 
 type AuthClient = {
   auth: { getClaims: (token: string) => Promise<{ data: any; error: any }> };
-  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: any }>;
+  rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>;
 };
 
 function constantTimeEqual(a: string, b: string) {
