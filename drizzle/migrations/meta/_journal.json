@@ -225,6 +225,13 @@
       "when": 1797272000001,
       "tag": "0031_apply_pending_academy_lgpd",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797511718136,
+      "tag": "0032_bind_academy_material_to_user",
+      "breakpoints": true
     }
   ]
 }
