@@ -16,10 +16,11 @@ vi.mock("@/components/DashboardLayout", () => ({
     <div data-testid="dashboard">{children}</div>
   ),
   DASHBOARD_ROUTES: { leads: "/leads" },
+  DASHBOARD_TITLES: { leads: "Leads" },
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    storage: { from: () => ({}) },
+    storage: { from: () => ({ getPublicUrl: (p: string) => ({ data: { publicUrl: "https://cdn/" + p } }) }) },
     rpc: () => ({ data: ["crm"] }),
     from: (table: string) => ({
       error: failure.table === table ? { code: "PGRST205" } : null,
@@ -37,6 +38,10 @@ vi.mock("@/integrations/supabase/client", () => ({
           ? [{ project_start: "2026-12-31" }]
           : table === "academy_progress"
             ? [{ lesson_id: "leads" }]
+            : table === "academy_settings"
+              ? [{ banner: null }]
+              : table === "academy_tracks"
+                ? [{ module: "growth", name: "Termos primordiais", cover: "covers/a.png", position: 1 }]
             : ["leads", "agenda"].map((section) => ({
                 section,
                 id: section,
@@ -52,7 +57,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 afterEach(cleanup);
-it("filtra a seção, calcula o prazo na virada do ano e mantém os outros módulos bloqueados", async () => {
+it("filtra a seção, calcula o prazo na virada do ano e navega entre as aulas", async () => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={["/academy?secao=leads"]}>
@@ -61,20 +66,32 @@ it("filtra a seção, calcula o prazo na virada do ano e mantém os outros módu
     </QueryClientProvider>,
   );
   expect((await screen.findAllByText("Tutorial leads")).length).toBeGreaterThan(0);
+  expect(screen.getByText("Aulas de Leads")).toBeInTheDocument();
   expect(screen.queryByText("Tutorial agenda")).toBeNull();
   expect(screen.getByTitle("Tutorial leads")).toHaveAttribute(
     "src",
     expect.stringContaining("youtube-nocookie.com/embed/abcdefghijk"),
   );
   expect(screen.getByText(/Prazo 02\/01\/2027/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Growth/ })).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: /Comercial Assertivo/ }),
-  ).toBeDisabled();
   expect(screen.getByText(/1 de 1 aulas/)).toBeInTheDocument();
-  fireEvent.click(screen.getByText("Todos os módulos"));
-  expect(screen.getAllByText("Tutorial agenda").length).toBeGreaterThan(0);
-  expect(screen.getByText(/1 de 2 aulas/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Próxima aula" })).toBeDisabled();
+
+  fireEvent.click(screen.getByText("Início da Academy"));
+  // Vitrine: área liberada mostra o módulo com progresso, as outras aparecem bloqueadas com a capa.
+  expect(await screen.findByRole("button", { name: "Início" })).toBeEnabled();
+  expect(screen.getByText(/1 de 2 aulas concluídas/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Termos primordiais (bloqueado)" })).toBeDisabled();
+  expect(screen.getByText(/Área bloqueada/)).toBeInTheDocument();
+  expect(screen.getByText("Continuar de onde parei")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Início" }));
+  // Abre na primeira aula pendente do módulo.
+  expect(await screen.findByTitle("Tutorial agenda")).toBeInTheDocument();
+  expect(screen.getByText(/Aula 1 de 2/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Aula anterior" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Próxima aula" }));
+  expect(await screen.findByTitle("Tutorial leads")).toBeInTheDocument();
+  expect(screen.getByText(/Aula 2 de 2/)).toBeInTheDocument();
 });
 
 it.each(["academy_progress", "academy_lessons"])(
@@ -92,14 +109,14 @@ it.each(["academy_progress", "academy_lessons"])(
       "Configuração da Academy pendente",
     );
     expect(screen.getByTestId("dashboard")).toContainElement(
-      screen.getByText("Growth"),
+      screen.getByText("Aprenda, aplique e acompanhe sua evolução."),
     );
     if (table === "academy_progress") {
-      expect((await screen.findAllByText("Tutorial leads")).length).toBeGreaterThan(0);
-      expect(screen.queryByText("Marcar como concluída")).toBeNull();
+      expect(await screen.findByRole("button", { name: "Início" })).toHaveTextContent("2 aulas");
+      expect(screen.queryByText(/aulas concluídas/)).toBeNull();
     }
     failure.table = "";
     fireEvent.click(screen.getByText("Tentar novamente"));
-    expect(await screen.findByText(/1 de 2 aulas/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 de 2 aulas concluídas/)).toBeInTheDocument();
   },
 );

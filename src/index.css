@@ -142,3 +142,28 @@
     @apply backdrop-blur-xl bg-card/80;
   }
 }
+
+/* Barras de rolagem como no Avanzo OS: linha fina em azul turquesa, sem trilho nem setas.
+   A horizontal continua visível (fina) porque o funil de leads e as tabelas rolam para o lado. */
+/* Firefox não tem ::-webkit-scrollbar. No Chrome as propriedades padrão desligariam o estilo abaixo. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--primary)) transparent;
+  }
+}
+*::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: hsl(var(--primary));
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+}

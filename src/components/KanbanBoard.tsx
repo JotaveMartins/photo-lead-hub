@@ -613,7 +613,7 @@ const KanbanBoard = ({ onLeadClick }: KanbanBoardProps) => {
         <div
           ref={proxyRef}
           aria-hidden="true"
-          className="fixed bottom-0 left-64 right-0 z-40 overflow-x-auto overflow-y-hidden bg-background/80 backdrop-blur-sm border-t border-border"
+          className="fixed bottom-0 left-0 lg:left-[var(--crm-sidebar-width,16rem)] right-0 z-40 overflow-x-auto overflow-y-hidden bg-background/80 backdrop-blur-sm border-t border-border"
           style={{ height: 14 }}
         >
           <div style={{ width: scrollWidth, height: 1 }} />

@@ -232,6 +232,13 @@
       "when": 1797511718136,
       "tag": "0032_bind_academy_material_to_user",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797548400000,
+      "tag": "0033_academy_covers",
+      "breakpoints": true
     }
   ]
 }

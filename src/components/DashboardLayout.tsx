@@ -1,5 +1,5 @@
 import { useReviewLocale } from "@/i18n/ReviewLocale";
-import { ReactNode, useState } from "react";
+import { CSSProperties, ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -10,6 +10,8 @@ import BusinessSegmentGate from "@/components/account/BusinessSegmentGate";
 import LgpdConsentGate from "@/components/account/LgpdConsentGate";
 import { X, Menu } from "lucide-react";
 import logo from "@/assets/logo.png";
+
+const MENU_COLLAPSED_KEY = "crm.menu.recolhido";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -67,6 +69,31 @@ export const dashboardActiveItem = (path: string) => {
   return "leads";
 };
 
+export const DASHBOARD_TITLES: Record<string, string> = {
+  academy: "Avanzo Academy",
+  inicio: "Início",
+  leads: "Leads",
+  tarefas: "Tarefas",
+  relatorios: "Relatórios",
+  catalogo: "Serviços e Pacotes",
+  agenda: "Agenda",
+  equipamentos: "Equipamentos",
+  clientes: "Clientes",
+  entregas: "Entregas",
+  anuncios: "Anúncios",
+  contratos: "Contratos",
+  financeiro: "Financeiro",
+  "financeiro/cobrancas": "Cobranças",
+  "financeiro/despesas": "Despesas",
+  admin: "Admin",
+  ia: "IA",
+  whatsapp: "WhatsApp",
+  inbox: "Inbox",
+  integracoes: "Integrações",
+  estudio: "Estúdio IA",
+  "estudio/calendario": "Calendário de conteúdo",
+};
+
 const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const { t } = useReviewLocale();
   const { isImpersonating, impersonatedUserName, stopImpersonation } = useImpersonation();
@@ -74,34 +101,39 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Menu lateral aberto ou só com ícones no computador, lembrado entre as telas e as visitas (como no Avanzo OS).
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(MENU_COLLAPSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((current) => {
+      try {
+        localStorage.setItem(MENU_COLLAPSED_KEY, current ? "0" : "1");
+      } catch {
+        /* navegador sem armazenamento local */
+      }
+      return !current;
+    });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "b" || e.altKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+      e.preventDefault();
+      toggleCollapsed();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleCollapsed]);
 
   const getActiveItem = () => dashboardActiveItem(location.pathname);
 
-  const PAGE_TITLES: Record<string, string> = {
-    academy: "Avanzo Academy",
-    inicio: "Início",
-    leads: "Leads",
-    tarefas: "Tarefas",
-    relatorios: "Relatórios",
-    catalogo: "Serviços e Pacotes",
-    agenda: "Agenda",
-    equipamentos: "Equipamentos",
-    clientes: "Clientes",
-    entregas: "Entregas",
-    anuncios: "Anúncios",
-    contratos: "Contratos",
-    financeiro: "Financeiro",
-    "financeiro/cobrancas": "Cobranças",
-    "financeiro/despesas": "Despesas",
-    admin: "Admin",
-    ia: "IA",
-    whatsapp: "WhatsApp",
-    inbox: "Inbox",
-    integracoes: "Integrações",
-    estudio: "Estúdio IA",
-    "estudio/calendario": "Calendário de conteúdo",
-  };
-  const currentTitle = PAGE_TITLES[getActiveItem()] ?? "CRM";
+  const currentTitle = DASHBOARD_TITLES[getActiveItem()] ?? "CRM";
 
   const handleItemClick = (item: string) => {
     navigate(DASHBOARD_ROUTES[item] || "/leads");
@@ -113,7 +145,10 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   };
 
   return (
-    <div className={`min-h-screen bg-background ${isImpersonating ? "pt-8" : ""}`}>
+    <div
+      className={`min-h-screen bg-background ${isImpersonating ? "pt-8" : ""}`}
+      style={{ "--crm-sidebar-width": collapsed ? "72px" : "16rem" } as CSSProperties}
+    >
       {isImpersonating && (
         <div className="fixed top-0 inset-x-0 z-[60] h-8 flex items-center justify-between gap-3 px-4 bg-primary/15 backdrop-blur border-b border-primary/30">
           <span className="text-xs font-medium text-primary truncate">
@@ -134,6 +169,8 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         onItemClick={handleItemClick}
         mobileOpen={sidebarOpen}
         onMobileClose={() => setSidebarOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapsed={toggleCollapsed}
       />
       {/* Mobile top bar */}
       <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 bg-background/95 backdrop-blur border-b border-border">
@@ -151,7 +188,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
           <img src={logo} alt="Logo" className="w-7 h-7 object-contain" />
         </div>
       </div>
-      <main className="lg:ml-64 px-3 py-4 sm:p-6 lg:p-8">
+      <main className={`${collapsed ? "lg:ml-[72px]" : "lg:ml-64"} px-3 py-4 sm:p-6 lg:p-8 transition-[margin] duration-200 ease-out`}>
         <div className="fixed top-0 right-0 w-[500px] h-[500px] bg-gradient-glow pointer-events-none opacity-50" />
         <TrialBanner impersonating={isImpersonating} />
         {children}

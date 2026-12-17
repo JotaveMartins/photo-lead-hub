@@ -27,6 +27,8 @@ import {
   Sparkles,
   Boxes,
   ShieldCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import logo from "@/assets/logo.png";
@@ -49,6 +51,9 @@ interface SidebarProps {
   onItemClick: (item: string) => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  /** Só no computador: menu recolhido mostra apenas os ícones. */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
 }
 
 type MenuItem = { id: string; label: string; icon: any };
@@ -86,7 +91,17 @@ const adminMenuItems: MenuItem[] = [
   { id: 'estudio', label: 'Estúdio IA', icon: Sparkles },
 ];
 
-const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, onMobileClose }: SidebarProps) => {
+const Sidebar = ({
+  activeItem,
+  sectionTitle,
+  onItemClick,
+  mobileOpen = false,
+  onMobileClose,
+  collapsed = false,
+  onToggleCollapsed,
+}: SidebarProps) => {
+  // Classes aplicadas só no computador quando o menu está recolhido. No celular o menu abre sempre completo.
+  const whenCollapsed = (classes: string) => (collapsed ? classes : "");
   const { t } = useReviewLocale();
   const { signOut } = useAuth();
   const { isAdmin, isTester, hasEstudio } = useUserRole();
@@ -126,13 +141,16 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
       <button
         key={item.id}
         onClick={() => handleItemClick(item.id)}
-        className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 group
+        title={collapsed ? t(item.label) : undefined}
+        aria-label={collapsed ? t(item.label) : undefined}
+        className={`relative w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 group
+          ${whenCollapsed('lg:justify-center lg:px-0')}
           ${isActive ? 'bg-primary text-primary-foreground shadow-glow' : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
       >
-        <Icon className={`w-5 h-5 ${isActive ? '' : 'group-hover:text-primary'}`} />
-        <span className="flex-1 text-left">{t(item.label)}</span>
+        <Icon className={`w-5 h-5 shrink-0 ${isActive ? '' : 'group-hover:text-primary'}`} />
+        <span className={`flex-1 text-left ${whenCollapsed('lg:hidden')}`}>{t(item.label)}</span>
         {badgeCount > 0 && (
-          <span className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold">
+          <span className={`ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold ${whenCollapsed('lg:absolute lg:right-1.5 lg:top-1 lg:h-2 lg:min-w-0 lg:w-2 lg:p-0 lg:text-[0px]')}`}>
             {badgeCount > 99 ? '99+' : badgeCount}
           </span>
         )}
@@ -195,10 +213,10 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
     const sectionBadge = items.reduce((sum, i) => sum + badgeFor(i.id), 0);
     const hasActive = items.some((i) => i.id === activeItem);
     return (
-      <div key={key} className="pt-3 first:pt-0">
+      <div key={key} className={`pt-3 first:pt-0 ${whenCollapsed('lg:mt-3 lg:border-t lg:border-sidebar-border')}`}>
         <button
           onClick={() => toggleSection(key)}
-          className={`w-full flex items-center gap-2 px-4 py-1.5 rounded-md transition-colors
+          className={`w-full flex items-center gap-2 px-4 py-1.5 rounded-md transition-colors ${whenCollapsed('lg:hidden')}
             ${hasActive ? 'text-foreground' : 'text-muted-foreground/70 hover:text-foreground'}`}
         >
           <ChevronDown
@@ -213,7 +231,9 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
             </span>
           )}
         </button>
-        {isOpen && <div className="space-y-0.5 mt-1">{items.map(renderItem)}</div>}
+        {(isOpen || collapsed) && (
+          <div className={`space-y-0.5 mt-1 ${isOpen ? '' : 'hidden lg:block'}`}>{items.map(renderItem)}</div>
+        )}
       </div>
     );
   };
@@ -229,17 +249,17 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
         />
       )}
       <aside
-        className={`fixed left-0 top-0 h-[100dvh] data-[impersonating=true]:top-8 data-[impersonating=true]:h-[calc(100dvh-2rem)] w-[82%] max-w-[280px] lg:w-64 lg:max-w-none bg-sidebar border-r border-sidebar-border flex flex-col z-50 transition-transform duration-200 ease-out shadow-2xl lg:shadow-none
+        className={`fixed left-0 top-0 h-[100dvh] data-[impersonating=true]:top-8 data-[impersonating=true]:h-[calc(100dvh-2rem)] w-[82%] max-w-[280px] ${collapsed ? 'lg:w-[72px]' : 'lg:w-64'} lg:max-w-none bg-sidebar border-r border-sidebar-border flex flex-col z-50 transition-[transform,width] duration-200 ease-out shadow-2xl lg:shadow-none
           ${mobileOpen ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`}
         data-impersonating={isImpersonating ? "true" : "false"}
       >
-        <div className="p-4 lg:p-6 border-b border-sidebar-border">
-          <div className="flex items-center justify-between gap-3">
+        <div className={`p-4 lg:p-6 border-b border-sidebar-border ${whenCollapsed('lg:px-3')}`}>
+          <div className={`flex items-center justify-between gap-3 ${whenCollapsed('lg:justify-center')}`}>
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg overflow-hidden bg-primary/10 flex items-center justify-center">
+              <div className="w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-primary/10 flex items-center justify-center">
                 <img src={logo} alt="Logo" className="w-8 h-8 object-contain" />
               </div>
-              <div>
+              <div className={whenCollapsed('lg:hidden')}>
                 <h1 className="font-display font-bold text-lg text-foreground">{BRAND.name}</h1>
                 <p className="text-xs text-muted-foreground">{BRAND.tagline}</p>
               </div>
@@ -254,7 +274,7 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
           </div>
         </div>
 
-       <nav className="flex-1 p-3 overflow-y-auto">
+       <nav className={`flex-1 p-3 overflow-y-auto overflow-x-hidden ${whenCollapsed('lg:px-2')}`}>
           {!isImpersonating && (
             <div className="mb-2 border-b border-sidebar-border pb-2">
               {renderItem({ id: 'academy', label: 'Avanzo Academy', icon: GraduationCap })}
@@ -262,7 +282,7 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
                 <Link
                   to={`/academy?secao=${encodeURIComponent(activeItem)}`}
                   onClick={onMobileClose}
-                  className="block py-1 pl-12 text-xs text-muted-foreground hover:text-primary"
+                  className={`block py-1 pl-12 text-xs text-muted-foreground hover:text-primary ${whenCollapsed('lg:hidden')}`}
                 >
                   Aulas de {sectionTitle}
                 </Link>
@@ -283,7 +303,7 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
           )}
        </nav>
 
-      <div className="p-4 border-t border-sidebar-border space-y-1">
+      <div className={`p-4 border-t border-sidebar-border space-y-1 ${whenCollapsed('lg:px-2')}`}>
         {/* Admin items - at the bottom */}
         {(isAdmin ? adminMenuItems : !isTester && hasEstudio ? adminMenuItems.filter((i) => i.id !== 'admin') : []).map((item) => {
           const Icon = item.icon;
@@ -292,30 +312,48 @@ const Sidebar = ({ activeItem, sectionTitle, onItemClick, mobileOpen = false, on
             <button
               key={item.id}
               onClick={() => handleItemClick(item.id)}
+              title={collapsed ? t(item.label) : undefined}
+              aria-label={collapsed ? t(item.label) : undefined}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group
+                ${whenCollapsed('lg:justify-center lg:px-0')}
                 ${isActive ? 'bg-primary text-primary-foreground shadow-glow' : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? '' : 'group-hover:text-primary'}`} />
-              {t(item.label)}
+              <Icon className={`w-5 h-5 shrink-0 ${isActive ? '' : 'group-hover:text-primary'}`} />
+              <span className={whenCollapsed('lg:hidden')}>{t(item.label)}</span>
             </button>
           );
         })}
         <Link
           to="/termos"
           onClick={onMobileClose}
-          className="w-full flex items-center gap-3 px-4 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
+          title={collapsed ? t("Privacidade e termos") : undefined}
+          aria-label={collapsed ? t("Privacidade e termos") : undefined}
+          className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-primary transition-colors ${whenCollapsed('lg:justify-center lg:px-0')}`}
         >
-          <ShieldCheck className="w-4 h-4" />
-          {t("Privacidade e termos")}
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span className={whenCollapsed('lg:hidden')}>{t("Privacidade e termos")}</span>
         </Link>
         <button
           onClick={signOut}
-          className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-200"
+          title={collapsed ? t("Sair") : undefined}
+          aria-label={collapsed ? t("Sair") : undefined}
+          className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-200 ${whenCollapsed('lg:justify-center lg:px-0')}`}
         >
-          <LogOut className="w-5 h-5" />
-          {t("Sair")}
+          <LogOut className="w-5 h-5 shrink-0" />
+          <span className={whenCollapsed('lg:hidden')}>{t("Sair")}</span>
         </button>
-        <div className="px-4 pt-1 text-[11px] font-medium text-muted-foreground/70">
+        {onToggleCollapsed && (
+          <button
+            onClick={onToggleCollapsed}
+            title={collapsed ? "Expandir o menu (Ctrl+B)" : "Recolher o menu (Ctrl+B)"}
+            aria-label={collapsed ? "Expandir o menu" : "Recolher o menu"}
+            className={`hidden lg:flex w-full items-center gap-3 px-4 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-primary transition-colors ${whenCollapsed('lg:justify-center lg:px-0')}`}
+          >
+            {collapsed ? <PanelLeftOpen className="w-4 h-4 shrink-0" /> : <PanelLeftClose className="w-4 h-4 shrink-0" />}
+            <span className={whenCollapsed('lg:hidden')}>Recolher menu</span>
+          </button>
+        )}
+        <div className={`px-4 pt-1 text-[11px] font-medium text-muted-foreground/70 ${whenCollapsed('lg:hidden')}`}>
           CRM v{CRM_VERSION}
         </div>
       </div>

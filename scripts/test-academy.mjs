@@ -101,5 +101,30 @@ await db.exec(`set test.uid='${other}'`);
 assert.deepEqual(await rows("select * from lgpd_consents"), []);
 await db.exec("set test.admin='true'");
 assert.equal((await rows("select * from lgpd_consents")).length, 1);
-console.log("academy + lgpd: ok");
+// Capas e banner: aluno vê, só o administrador altera, e só caminhos de imagem gerados pelo CRM.
+await db.exec(`reset role; ${migration("20261217230000_academy_covers")}; set role authenticated`);
+await db.exec("set test.admin='true'");
+await db.exec(
+  "insert into academy_tracks(module,name,cover,position) values('crm','A','covers/0f0e8a2c-6b7a-4a59-9a43-1c2d3e4f5a6b.png',1)",
+);
+await db.exec("insert into academy_settings(banner) values('banner/0f0e8a2c-6b7a-4a59-9a43-1c2d3e4f5a6b.webp')");
+await assert.rejects(
+  db.exec("insert into academy_tracks(module,name,cover) values('crm','B','../academy/crm/file.pdf')"),
+  /check constraint/,
+);
+await assert.rejects(db.exec("insert into academy_settings(id) values(false)"), /check constraint/);
+await db.exec("set test.admin='false'");
+assert.equal((await rows("select * from academy_tracks")).length, 1);
+assert.equal((await rows("select banner from academy_settings")).length, 1);
+await assert.rejects(
+  db.exec("insert into academy_tracks(module,name) values('growth','Invasor')"),
+  /row-level security/,
+);
+assert.equal((await db.query("update academy_tracks set position=9 returning *")).rows.length, 0);
+assert.equal((await db.query("delete from academy_settings returning *")).rows.length, 0);
+await assert.rejects(
+  db.exec("insert into storage.objects values('academy-covers','covers/x.png')"),
+  /row-level security/,
+);
+console.log("academy + lgpd + capas: ok");
 await db.close();

@@ -1,92 +1,54 @@
-import { useEffect, useMemo, useState, FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Circle,
   FileText,
   GraduationCap,
   Lock,
-  Pencil,
   PlayCircle,
-  Plus,
-  Trash2,
-  Users,
+  Settings2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { addDays, format, isBefore, startOfDay } from "date-fns";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { format, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAccountAccess, useAdminAccountAccess } from "@/hooks/useAccountAccess";
-import { supabase as db } from "@/integrations/supabase/client";
+import { useAccountAccess } from "@/hooks/useAccountAccess";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { FormActions } from "@/components/ui/form-actions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import SearchSelect from "@/components/SearchSelect";
-import DatePickerField from "@/components/DatePickerField";
-import DashboardLayout, { DASHBOARD_ROUTES } from "@/components/DashboardLayout";
-import { cn, parseLocalDate } from "@/lib/utils";
-import { toVideoEmbed, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
+import DashboardLayout, { DASHBOARD_ROUTES, DASHBOARD_TITLES } from "@/components/DashboardLayout";
+import { Administration } from "@/components/academy/AcademyAdmin";
+import {
+  AcademyModule,
+  Lesson,
+  MISSING_SCHEMA,
+  MODULES,
+  Track,
+  TrackGroup,
+  academyDb,
+  bucket,
+  coverUrl,
+  dueDate,
+  moduleName,
+  read,
+  tracksOf,
+  useSave,
+} from "@/components/academy/shared";
+import { cn } from "@/lib/utils";
+import { toVideoEmbed } from "@/lib/videoEmbed";
+import logo from "@/assets/logo.png";
 
-type AcademyModule = "crm" | "growth" | "comercial";
-const MODULES: Array<{ id: AcademyModule; name: string; description: string }> = [
-  { id: "crm", name: "CRM", description: "Domine cada tela do CRM no dia a dia." },
-  { id: "growth", name: "Growth", description: "Estratégias de aquisição e crescimento." },
-  { id: "comercial", name: "Comercial Assertivo", description: "Processo de vendas que converte." },
-];
-const moduleName = (id: AcademyModule) => MODULES.find((m) => m.id === id)?.name ?? id;
-
-export type Lesson = {
-  id: string;
-  module: AcademyModule;
-  title: string;
-  description: string | null;
-  section: string | null;
-  track: string;
-  position: number;
-  due_days: number | null;
-  video_url: string | null;
-  pdf: string | null;
-};
-
-// A migração ainda não está nos tipos gerados da produção. Mantemos o contrato local até a promoção.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const academyDb = db as unknown as SupabaseClient<any>;
-const bucket = () => db.storage.from("academy");
-const MISSING_SCHEMA = ["PGRST202", "PGRST205", "42P01", "42883"];
-
-async function read<T>(request: PromiseLike<{ data: T | null; error: unknown }>) {
-  const { data, error } = await request;
-  if (error || data === null) throw error || new Error("Sem dados");
-  return data;
-}
-
-function useSave() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (action: () => PromiseLike<{ error: unknown }>) => {
-      const { error } = await action();
-      if (error) throw error;
-    },
-    onSuccess: () => client.invalidateQueries({ queryKey: ["academy"] }),
-    onError: () => toast.error("Não foi possível salvar. Confira os dados e suas permissões."),
-  });
-}
-
-const dueDate = (start: string | null | undefined, days: number | null) =>
-  start && days !== null ? addDays(parseLocalDate(start), days) : null;
+export type { Lesson } from "@/components/academy/shared";
 
 export default function Academy() {
   const { user, loading, signIn, signOut } = useAuth();
@@ -103,17 +65,17 @@ export default function Academy() {
   if (user && access.data?.allowed) {
     return (
       <DashboardLayout>
-        <section className="relative mx-auto max-w-7xl space-y-6">
+        <section className="relative mx-auto max-w-[1400px] space-y-6">
           <Catalog key={user.id} uid={user.id} />
         </section>
       </DashboardLayout>
     );
   }
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-[1400px] space-y-6 px-4 py-8">
       <header className="flex items-center gap-3">
-        <GraduationCap className="text-primary" size={32} />
-        <h1 className="mr-auto font-display text-2xl font-bold">Avanzo Academy</h1>
+        <GraduationCap className="text-primary" size={28} />
+        <h1 className="mr-auto font-display text-xl font-bold">Avanzo Academy</h1>
         {user && (
           <Button variant="outline" onClick={() => signOut()}>
             Sair
@@ -156,11 +118,12 @@ export default function Academy() {
 function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolean }) {
   const [params, setParams] = useSearchParams();
   const section = params.get("secao");
+  const areaParam = params.get("area") as AcademyModule | null;
+  const trackParam = params.get("modulo");
+  const lessonParam = params.get("aula");
   const account = useAccountAccess();
   const isAdmin = account.data?.status === "admin";
-  const [chosen, choose] = useState<AcademyModule | "">("");
-  const [selectedId, select] = useState<string | null>(null);
-  const [tab, setTab] = useState<"aulas" | "admin">("aulas");
+  const [adminOpen, setAdminOpen] = useState(false);
   const options = { refetchInterval: 60_000, gcTime: 0, retry: false } as const;
   const key = ["academy", uid, account.data?.status];
 
@@ -173,9 +136,7 @@ function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolea
     ...options,
     queryKey: [...key, "lessons"],
     queryFn: () =>
-      read<Lesson[]>(
-        academyDb.from("academy_lessons").select("*").order("track").order("position").order("title"),
-      ),
+      read<Lesson[]>(academyDb.from("academy_lessons").select("*").order("track").order("position").order("title")),
   });
   const progress = useQuery({
     ...options,
@@ -190,240 +151,553 @@ function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolea
         academyDb.from("academy_students").select("project_start").eq("user_id", uid),
       ),
   });
+  // Capas e banner são opcionais: se o banco ainda não tiver as tabelas, a vitrine usa capas padrão.
+  const showcase = useQuery({
+    ...options,
+    queryKey: [...key, "showcase"],
+    queryFn: async () => {
+      const [tracks, settings] = await Promise.all([
+        read<Track[]>(academyDb.from("academy_tracks").select("module,name,cover,position")),
+        read<Array<{ banner: string | null }>>(academyDb.from("academy_settings").select("banner")),
+      ]);
+      return { tracks, banner: settings[0]?.banner ?? null };
+    },
+  });
 
-  const allowed = permissions.isError ? [] : (permissions.data ?? []);
+  const allowed = useMemo(
+    () => (permissions.isError ? [] : (permissions.data ?? [])),
+    [permissions.isError, permissions.data],
+  );
   const lessons = useMemo(() => catalog.data ?? [], [catalog.data]);
+  const tracks = useMemo(() => showcase.data?.tracks ?? [], [showcase.data]);
   const done = useMemo(() => new Set(progress.data?.map((p) => p.lesson_id)), [progress.data]);
   const start = project.data?.[0]?.project_start;
   const failed = [permissions, catalog, progress, project].filter((q) => q.isError);
   const unavailable = permissions.isError || catalog.isError;
-  const missingSchema = failed.some((q) =>
-    MISSING_SCHEMA.includes((q.error as { code?: string })?.code ?? ""),
-  );
+  const missingSchema = failed.some((q) => MISSING_SCHEMA.includes((q.error as { code?: string })?.code ?? ""));
   const ready = !unavailable && !!permissions.data && !!catalog.data;
   const hasProgress = !!progress.data && !progress.isError;
-  const current = chosen && allowed.includes(chosen) ? chosen : allowed[0];
-  const visible = useMemo(
-    () =>
-      lessons.filter(
-        (l) => allowed.includes(l.module) && (section ? l.section === section : l.module === current),
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lessons, allowed.join(","), section, current],
-  );
-  const completed = visible.filter((l) => done.has(l.id)).length;
-  const selected =
-    visible.find((l) => l.id === selectedId) ?? visible.find((l) => !done.has(l.id)) ?? visible[0];
 
-  useEffect(() => {
-    select(null);
-  }, [section, current]);
-
+  const area = areaParam && allowed.includes(areaParam) ? areaParam : null;
   const backTo = section ? DASHBOARD_ROUTES[section] : null;
+  const goHome = () => setParams({});
+
+  const alert =
+    failed.length > 0 ? (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5"
+      >
+        <div>
+          <h2 className="font-semibold">
+            {missingSchema
+              ? "Configuração da Academy pendente"
+              : unavailable
+                ? "Não foi possível consultar o catálogo"
+                : "Alguns dados estão indisponíveis"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {missingSchema
+              ? "O banco deste ambiente ainda não disponibilizou todos os recursos da Academy. Avise o administrador."
+              : unavailable
+                ? "Confira a conexão e tente novamente."
+                : [progress.isError && "Progresso indisponível.", project.isError && "Data de início indisponível."]
+                    .filter(Boolean)
+                    .join(" ")}
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => failed.forEach((q) => void q.refetch())}>
+          Tentar novamente
+        </Button>
+      </div>
+    ) : null;
+
+  // Tela de aula: aulas de uma tela do CRM (atalho do menu) ou de uma área inteira.
+  if (ready && (section || (area && trackParam))) {
+    const subset = lessons.filter((l) =>
+      allowed.includes(l.module) && (section ? l.section === section : l.module === area),
+    );
+    const groups = section
+      ? MODULES.flatMap((m) => tracksOf(m.id, subset, []))
+      : tracksOf(area!, subset, tracks).filter((g) => g.lessons.length);
+    const title = section
+      ? `Aulas de ${DASHBOARD_TITLES[section] ?? section}`
+      : moduleName(area!);
+    return (
+      <>
+        {alert}
+        <LessonView
+          uid={uid}
+          title={title}
+          groups={groups}
+          initialTrack={section ? null : trackParam}
+          lessonId={lessonParam}
+          done={done}
+          hasProgress={hasProgress}
+          start={start}
+          onSelect={(id, track) =>
+            setParams(
+              section ? { secao: section, aula: id } : { area: area!, modulo: track, aula: id },
+              { replace: true },
+            )
+          }
+          back={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" size="sm" className="-ml-2" onClick={goHome}>
+                <ArrowLeft className="h-4 w-4" /> Início da Academy
+              </Button>
+              {backTo && !standalone && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={backTo}>Voltar ao CRM</Link>
+                </Button>
+              )}
+            </div>
+          }
+        />
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHeader
-        title="Avanzo Academy"
-        description="Trilhas de aulas para tirar o máximo do CRM e da assessoria."
-        secondaryActions={
-          backTo && !standalone ? (
-            <Button variant="outline" asChild>
-              <Link to={backTo}>Voltar ao CRM</Link>
-            </Button>
-          ) : undefined
-        }
-      />
-
-      {failed.length > 0 && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5"
-        >
-          <div>
-            <h2 className="font-semibold">
-              {missingSchema
-                ? "Configuração da Academy pendente"
-                : unavailable
-                  ? "Não foi possível consultar o catálogo"
-                  : "Alguns dados estão indisponíveis"}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {missingSchema
-                ? "O banco deste ambiente ainda não disponibilizou todos os recursos da Academy. Avise o administrador."
-                : unavailable
-                  ? "Confira a conexão e tente novamente."
-                  : [progress.isError && "Progresso indisponível.", project.isError && "Data de início indisponível."]
-                      .filter(Boolean)
-                      .join(" ")}
-            </p>
-          </div>
-          <Button variant="outline" onClick={() => failed.forEach((q) => void q.refetch())}>
-            Tentar novamente
-          </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Avanzo Academy</h1>
+          <p className="text-sm text-muted-foreground">Trilhas de aulas para tirar o máximo do CRM e da assessoria.</p>
         </div>
+        {ready && isAdmin && (
+          <Button variant={adminOpen ? "default" : "outline"} onClick={() => setAdminOpen((v) => !v)}>
+            <Settings2 className="h-4 w-4" /> {adminOpen ? "Ver como aluno" : "Administrar"}
+          </Button>
+        )}
+      </div>
+
+      {alert}
+
+      {ready && isAdmin && adminOpen ? (
+        <Administration
+          lessons={lessons}
+          tracks={tracks}
+          banner={showcase.data?.banner ?? null}
+          coversReady={!!showcase.data}
+        />
+      ) : (
+        <Home
+          ready={ready}
+          unavailable={unavailable}
+          permissionsError={permissions.isError}
+          allowed={allowed}
+          lessons={lessons}
+          tracks={tracks}
+          banner={showcase.data?.banner ?? null}
+          done={done}
+          hasProgress={hasProgress}
+          onOpen={(module, track, lessonId) =>
+            setParams(lessonId ? { area: module, modulo: track, aula: lessonId } : { area: module, modulo: track })
+          }
+        />
+      )}
+    </>
+  );
+}
+
+function Banner({ banner }: { banner: string | null }) {
+  const url = coverUrl(banner);
+  const [broken, setBroken] = useState(false);
+  if (url && !broken) {
+    return (
+      <img
+        src={url}
+        alt="Avanzo Academy"
+        onError={() => setBroken(true)}
+        className="aspect-[24/7] max-h-[340px] w-full rounded-2xl border border-border object-cover"
+      />
+    );
+  }
+  return (
+    <div className="relative flex aspect-[24/7] max-h-[340px] min-h-[160px] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-[radial-gradient(ellipse_at_top,hsl(222_70%_16%),hsl(222_47%_5%)_70%)]">
+      <div aria-hidden className="absolute inset-0 bg-gradient-glow opacity-70" />
+      <div className="relative flex items-center gap-4 px-6">
+        <img src={logo} alt="" className="h-14 w-14 object-contain sm:h-20 sm:w-20" />
+        <div>
+          <p className="font-display text-2xl font-bold tracking-tight sm:text-4xl">Avanzo Academy</p>
+          <p className="text-sm text-muted-foreground sm:text-base">Aprenda, aplique e acompanhe sua evolução.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Home({
+  ready,
+  unavailable,
+  permissionsError,
+  allowed,
+  lessons,
+  tracks,
+  banner,
+  done,
+  hasProgress,
+  onOpen,
+}: {
+  ready: boolean;
+  unavailable: boolean;
+  permissionsError: boolean;
+  allowed: AcademyModule[];
+  lessons: Lesson[];
+  tracks: Track[];
+  banner: string | null;
+  done: Set<string>;
+  hasProgress: boolean;
+  onOpen: (module: AcademyModule, track: string, lessonId?: string) => void;
+}) {
+  // Continuar de onde parou: primeira aula pendente do módulo em que o aluno já começou.
+  const resume = useMemo(() => {
+    if (!hasProgress) return null;
+    for (const m of MODULES) {
+      if (!allowed.includes(m.id)) continue;
+      for (const g of tracksOf(m.id, lessons, tracks)) {
+        const started = g.lessons.some((l) => done.has(l.id));
+        const next = g.lessons.find((l) => !done.has(l.id));
+        if (started && next) return { module: m.id, track: g.name, lesson: next };
+      }
+    }
+    return null;
+  }, [allowed, lessons, tracks, done, hasProgress]);
+
+  const rows = MODULES.map((m) => ({
+    ...m,
+    open: allowed.includes(m.id),
+    groups: tracksOf(m.id, allowed.includes(m.id) ? lessons : [], tracks).filter(
+      (g) => g.lessons.length || !allowed.includes(m.id),
+    ),
+  }));
+
+  return (
+    <div className="space-y-8">
+      <Banner banner={banner} />
+
+      {resume && (
+        <button
+          onClick={() => onOpen(resume.module, resume.track, resume.lesson.id)}
+          className="flex w-full items-center gap-4 rounded-xl border border-primary/40 bg-primary/5 p-4 text-left transition-colors hover:bg-primary/10"
+        >
+          <PlayCircle className="h-9 w-9 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-medium uppercase tracking-wide text-primary">Continuar de onde parei</span>
+            <span className="block truncate font-semibold">{resume.lesson.title}</span>
+            <span className="block text-xs text-muted-foreground">
+              {moduleName(resume.module)} · {resume.track}
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-muted-foreground" />
+        </button>
       )}
 
-      <Tabs value={ready && isAdmin ? tab : "aulas"} onValueChange={(v) => setTab(v as "aulas" | "admin")}>
-        {ready && isAdmin && (
-          <TabsList>
-            <TabsTrigger value="aulas">Aulas</TabsTrigger>
-            <TabsTrigger value="admin">Administrar</TabsTrigger>
-          </TabsList>
+      {unavailable ? null : !ready ? (
+        <p className="text-sm text-muted-foreground">Carregando aulas...</p>
+      ) : !rows.some((r) => r.groups.length || r.open) ? (
+        <EmptyState
+          icon={BookOpen}
+          title="Nenhum módulo liberado para esta conta"
+          description="Fale com a equipe Avanzo para liberar os módulos do seu plano."
+        />
+      ) : (
+        rows.map((row) => {
+          const total = row.groups.reduce((n, g) => n + g.lessons.length, 0);
+          const completed = row.groups.reduce((n, g) => n + g.lessons.filter((l) => done.has(l.id)).length, 0);
+          return (
+            <section key={row.id} aria-label={row.name} className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+                    {row.name}
+                    {!row.open && <Lock className="h-4 w-4 text-muted-foreground" aria-label="Bloqueado" />}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{row.description}</p>
+                </div>
+                {row.open && hasProgress && total > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {completed} de {total} aulas concluídas
+                  </p>
+                )}
+              </div>
+              {row.open && !row.groups.length ? (
+                <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
+                  Novas aulas aparecem aqui assim que forem publicadas.
+                </p>
+              ) : !row.open && !row.groups.length ? (
+                <div className="flex items-center gap-3 rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
+                  <Lock className="h-4 w-4" />
+                  {permissionsError ? "Acesso indisponível no momento." : "Área bloqueada. Fale com a equipe Avanzo para liberar."}
+                </div>
+              ) : (
+                <div className="-mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-3">
+                  {row.groups.map((g) => (
+                    <TrackCard
+                      key={g.name}
+                      group={g}
+                      locked={!row.open}
+                      done={done}
+                      hasProgress={hasProgress}
+                      onOpen={() => onOpen(row.id, g.name)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
+function Cover({ group, className }: { group: TrackGroup; className?: string }) {
+  const url = coverUrl(group.cover);
+  const [broken, setBroken] = useState(false);
+  if (url && !broken) {
+    return <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} className={cn("h-full w-full object-cover", className)} />;
+  }
+  return (
+    <div
+      className={cn(
+        "relative flex h-full w-full items-center justify-center overflow-hidden bg-[linear-gradient(160deg,hsl(222_60%_12%),hsl(222_47%_4%))] p-3 text-center",
+        className,
+      )}
+    >
+      <div aria-hidden className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/20 blur-3xl" />
+      <span className="relative font-display text-lg font-bold leading-tight text-foreground">{group.name}</span>
+    </div>
+  );
+}
+
+function TrackCard({
+  group,
+  locked,
+  done,
+  hasProgress,
+  onOpen,
+}: {
+  group: TrackGroup;
+  locked: boolean;
+  done: Set<string>;
+  hasProgress: boolean;
+  onOpen: () => void;
+}) {
+  const total = group.lessons.length;
+  const completed = group.lessons.filter((l) => done.has(l.id)).length;
+  const pct = total ? Math.round((completed / total) * 100) : 0;
+  return (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={onOpen}
+      aria-label={locked ? `${group.name} (bloqueado)` : group.name}
+      className="group w-[150px] shrink-0 snap-start text-left sm:w-[190px] lg:w-[230px]"
+    >
+      <span className="relative block aspect-[3/4] overflow-hidden rounded-xl border border-border bg-card transition-all duration-200 group-enabled:group-hover:-translate-y-1 group-enabled:group-hover:border-primary/70 group-enabled:group-hover:shadow-glow">
+        <Cover group={group} className={cn(locked && "opacity-40 grayscale")} />
+        {locked && (
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="rounded-full bg-background/80 p-3">
+              <Lock className="h-5 w-5 text-muted-foreground" />
+            </span>
+          </span>
         )}
-        <TabsContent value="aulas" className="mt-4 space-y-6">
-          <nav className="grid gap-3 sm:grid-cols-3">
-            {MODULES.map((m) => {
-              const open = allowed.includes(m.id);
-              const ofModule = lessons.filter((l) => l.module === m.id);
-              const doneOf = ofModule.filter((l) => done.has(l.id)).length;
-              const active = !section && current === m.id;
+        {!locked && hasProgress && total > 0 && (
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-background/60">
+            <span className="block h-full bg-primary" style={{ width: `${pct}%` }} />
+          </span>
+        )}
+      </span>
+      <span className="mt-2 block truncate text-sm font-medium">{group.name}</span>
+      <span className="block text-xs text-muted-foreground">
+        {locked
+          ? "Bloqueado"
+          : `${total} ${total === 1 ? "aula" : "aulas"}${hasProgress && total ? ` · ${pct}%` : ""}`}
+      </span>
+    </button>
+  );
+}
+
+function LessonView({
+  uid,
+  title,
+  groups,
+  initialTrack,
+  lessonId,
+  done,
+  hasProgress,
+  start,
+  onSelect,
+  back,
+}: {
+  uid: string;
+  title: string;
+  groups: TrackGroup[];
+  initialTrack: string | null;
+  lessonId: string | null;
+  done: Set<string>;
+  hasProgress: boolean;
+  start?: string | null;
+  onSelect: (id: string, track: string) => void;
+  back: React.ReactNode;
+}) {
+  const ordered = useMemo(() => groups.flatMap((g) => g.lessons.map((l) => ({ lesson: l, track: g.name }))), [groups]);
+  const inTrack = ordered.filter((x) => !initialTrack || x.track === initialTrack);
+  const current =
+    ordered.find((x) => x.lesson.id === lessonId) ??
+    inTrack.find((x) => !done.has(x.lesson.id)) ??
+    inTrack[0] ??
+    ordered[0];
+  const [open, setOpen] = useState<Set<string>>(() => new Set(current ? [current.track] : []));
+  useEffect(() => {
+    if (current) setOpen((s) => (s.has(current.track) ? s : new Set([...s, current.track])));
+  }, [current?.track]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!current) {
+    return (
+      <div className="space-y-4">
+        {back}
+        <EmptyState
+          icon={BookOpen}
+          title="Nenhuma aula disponível nesta seleção"
+          description="Novas aulas aparecem aqui assim que forem publicadas."
+        />
+      </div>
+    );
+  }
+
+  const index = ordered.indexOf(current);
+  const prev = ordered[index - 1];
+  const next = ordered[index + 1];
+  const completed = ordered.filter((x) => done.has(x.lesson.id)).length;
+
+  return (
+    <div className="space-y-4">
+      {back}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <LessonPlayer
+          lesson={current.lesson}
+          track={current.track}
+          position={`Aula ${index + 1} de ${ordered.length}`}
+          start={start}
+          done={hasProgress ? done.has(current.lesson.id) : undefined}
+          uid={uid}
+          onPrev={prev ? () => onSelect(prev.lesson.id, prev.track) : undefined}
+          onNext={next ? () => onSelect(next.lesson.id, next.track) : undefined}
+          onCompleted={() => {
+            const after = ordered.slice(index + 1).find((x) => !done.has(x.lesson.id)) ?? next;
+            if (after) onSelect(after.lesson.id, after.track);
+          }}
+        />
+        <aside className="overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-6 lg:self-start">
+          <div className="space-y-2 border-b border-border p-4">
+            <p className="font-display font-semibold">{title}</p>
+            {hasProgress && (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  {completed} de {ordered.length} aulas concluídas
+                </p>
+                <Progress value={(completed / ordered.length) * 100} className="h-1.5" />
+              </>
+            )}
+          </div>
+          <div className="max-h-[65vh] overflow-y-auto">
+            {groups.map((g) => {
+              const isOpen = open.has(g.name);
+              const doneOf = g.lessons.filter((l) => done.has(l.id)).length;
               return (
-                <button
-                  key={m.id}
-                  disabled={!ready || !open}
-                  className={cn(
-                    "rounded-xl border border-border bg-card p-5 text-left transition-colors",
-                    "enabled:hover:border-primary/60 disabled:cursor-not-allowed disabled:opacity-60",
-                    active && "border-primary bg-primary/5",
-                  )}
-                  onClick={() => {
-                    choose(m.id);
-                    setParams({});
-                  }}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-display text-base font-semibold">{m.name}</span>
-                    {!open && <Lock className="h-4 w-4 text-muted-foreground" />}
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">{m.description}</span>
-                  <span className="mt-3 block text-sm">
-                    {!permissions.data || permissions.isError ? (
-                      <span className="text-muted-foreground">
-                        {permissions.isError ? "Acesso indisponível" : "Verificando acesso..."}
+                <div key={g.name} className="border-b border-border last:border-b-0">
+                  <button
+                    onClick={() =>
+                      setOpen((s) => {
+                        const copy = new Set(s);
+                        if (copy.has(g.name)) copy.delete(g.name);
+                        else copy.add(g.name);
+                        return copy;
+                      })
+                    }
+                    aria-expanded={isOpen}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50"
+                  >
+                    <span className="block aspect-[3/4] w-9 shrink-0 overflow-hidden rounded-md border border-border">
+                      <Cover group={g} className="[&>span]:text-[8px]" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{g.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {hasProgress ? `${doneOf} de ${g.lessons.length}` : g.lessons.length}{" "}
+                        {g.lessons.length === 1 ? "aula" : "aulas"}
                       </span>
-                    ) : !open ? (
-                      <span className="text-muted-foreground">Bloqueado</span>
-                    ) : catalog.data ? (
-                      <>
-                        <span className="text-primary">
-                          {ofModule.length} {ofModule.length === 1 ? "aula" : "aulas"}
-                        </span>
-                        {hasProgress && ofModule.length > 0 && (
-                          <Progress className="mt-2 h-1.5" value={(doneOf / ofModule.length) * 100} />
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-primary">Liberado</span>
-                    )}
-                  </span>
-                </button>
+                    </span>
+                    <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", !isOpen && "-rotate-90")} />
+                  </button>
+                  {isOpen && (
+                    <ol className="space-y-0.5 px-2 pb-2">
+                      {g.lessons.map((lesson) => {
+                        const isDone = done.has(lesson.id);
+                        const due = dueDate(start, lesson.due_days);
+                        const late = !isDone && due && isBefore(due, startOfDay(new Date()));
+                        const active = current.lesson.id === lesson.id;
+                        return (
+                          <li key={lesson.id}>
+                            <button
+                              onClick={() => onSelect(lesson.id, g.name)}
+                              aria-current={active ? "true" : undefined}
+                              className={cn(
+                                "flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-muted",
+                                active && "bg-primary/10 text-primary",
+                              )}
+                            >
+                              {isDone ? (
+                                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-label="Concluída" />
+                              ) : active ? (
+                                <PlayCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                              ) : (
+                                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                              )}
+                              <span className="min-w-0 flex-1">
+                                <span className="block">{lesson.title}</span>
+                                {late && <span className="text-xs text-destructive">Atrasada</span>}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
               );
             })}
-          </nav>
-
-          {section && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Badge variant="secondary">Aulas da seção · {section}</Badge>
-              <Button variant="link" className="h-auto p-0" onClick={() => setParams({})}>
-                Todos os módulos
-              </Button>
-            </div>
-          )}
-
-          {unavailable ? null : !ready ? (
-            <p className="text-sm text-muted-foreground">Carregando aulas...</p>
-          ) : !visible.length || !selected ? (
-            <EmptyState
-              icon={BookOpen}
-              title={allowed.length ? "Nenhuma aula disponível nesta seleção" : "Nenhum módulo liberado para esta conta"}
-              description={
-                allowed.length
-                  ? "Novas aulas aparecem aqui assim que forem publicadas."
-                  : "Fale com a equipe Avanzo para liberar os módulos do seu plano."
-              }
-            />
-          ) : (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <LessonPlayer
-                lesson={selected}
-                start={start}
-                done={hasProgress ? done.has(selected.id) : undefined}
-                uid={uid}
-                onNext={() => {
-                  const i = visible.findIndex((l) => l.id === selected.id);
-                  const next = visible.slice(i + 1).find((l) => !done.has(l.id)) ?? visible[i + 1];
-                  if (next) select(next.id);
-                }}
-              />
-              <aside className="space-y-4 rounded-xl border border-border bg-card p-4 lg:sticky lg:top-6 lg:self-start">
-                {hasProgress && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">
-                      {completed} de {visible.length} aulas concluídas
-                    </p>
-                    <Progress value={(completed / visible.length) * 100} className="h-2" />
-                  </div>
-                )}
-                <ol className="max-h-[60vh] space-y-1 overflow-y-auto pr-1">
-                  {visible.map((lesson, i) => {
-                    const isDone = done.has(lesson.id);
-                    const due = dueDate(start, lesson.due_days);
-                    const late = !isDone && due && isBefore(due, startOfDay(new Date()));
-                    return (
-                      <li key={lesson.id}>
-                        {visible[i - 1]?.track !== lesson.track && (
-                          <h2 className="px-2 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground first:pt-0">
-                            {lesson.track}
-                          </h2>
-                        )}
-                        <button
-                          onClick={() => select(lesson.id)}
-                          className={cn(
-                            "flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-muted",
-                            selected.id === lesson.id && "bg-primary/10",
-                          )}
-                        >
-                          {isDone ? (
-                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-label="Concluída" />
-                          ) : (
-                            <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                          )}
-                          <span className="min-w-0 flex-1">
-                            <span className="block">{lesson.title}</span>
-                            {late && <span className="text-xs text-destructive">Atrasada</span>}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </aside>
-            </div>
-          )}
-        </TabsContent>
-        {ready && isAdmin && (
-          <TabsContent value="admin" className="mt-4">
-            <Administration lessons={lessons} />
-          </TabsContent>
-        )}
-      </Tabs>
-    </>
+          </div>
+        </aside>
+      </div>
+    </div>
   );
 }
 
 function LessonPlayer({
   lesson: l,
+  track,
+  position,
   start,
   done,
   uid,
+  onPrev,
   onNext,
+  onCompleted,
 }: {
   lesson: Lesson;
+  track: string;
+  position: string;
   start?: string | null;
   done?: boolean;
   uid: string;
-  onNext: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onCompleted: () => void;
 }) {
   const save = useSave();
   const embed = toVideoEmbed(l.video_url);
@@ -436,7 +710,7 @@ function LessonPlayer({
   });
 
   return (
-    <article className="space-y-4" key={`${uid}-${l.id}`}>
+    <article className="min-w-0 space-y-4" key={`${uid}-${l.id}`}>
       {embed ? (
         <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-black">
           <iframe
@@ -449,363 +723,87 @@ function LessonPlayer({
           />
         </div>
       ) : (
-        <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-border bg-muted/40 text-sm text-muted-foreground">
-          {l.video_url ? "Link de vídeo não reconhecido." : "Esta aula tem apenas material em PDF."}
+        <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 text-sm text-muted-foreground">
+          <FileText className="h-8 w-8" />
+          {l.video_url ? "Link de vídeo não reconhecido." : "Esta aula é um material em PDF."}
+          {l.pdf && !l.video_url && (
+            <Button disabled={pdf.isPending} onClick={() => pdf.mutate()}>
+              Abrir material
+            </Button>
+          )}
         </div>
       )}
-      <div className="space-y-2">
-        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            {moduleName(l.module)} · {l.track}
-          </span>
-          {l.due_days !== null &&
-            (due ? (
-              <Badge variant={late ? "destructive" : "outline"}>Prazo {format(due, "dd/MM/yyyy")}</Badge>
-            ) : (
-              <Badge variant="outline">{l.due_days} dias após o início do projeto</Badge>
-            ))}
-        </p>
-        <h2 className="font-display text-xl font-semibold">{l.title}</h2>
-        {l.description && (
-          <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{l.description}</p>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Button
-          disabled={save.isPending || done === undefined}
-          variant={done ? "outline" : "default"}
-          onClick={() =>
-            save.mutate(
-              () =>
-                done
-                  ? academyDb.from("academy_progress").delete().eq("lesson_id", l.id)
-                  : academyDb.from("academy_progress").insert({ lesson_id: l.id }),
-              { onSuccess: () => !done && onNext() },
-            )
-          }
-        >
-          {done === undefined ? (
-            "Progresso indisponível"
-          ) : done ? (
-            "Concluída · Desfazer"
-          ) : (
-            <>
-              Marcar como concluída <ChevronRight className="h-4 w-4" />
-            </>
-          )}
-        </Button>
-        {l.pdf && (
-          <Button variant="outline" disabled={pdf.isPending} onClick={() => pdf.mutate()}>
-            <FileText className="h-4 w-4" /> Abrir material em PDF
-          </Button>
-        )}
-      </div>
-    </article>
-  );
-}
 
-function Administration({ lessons }: { lessons: Lesson[] }) {
-  const [editing, edit] = useState<Lesson | "new" | null>(null);
-  const [removing, remove] = useState<Lesson | null>(null);
-  const save = useSave();
-
-  return (
-    <Tabs defaultValue="aulas">
-      <TabsList>
-        <TabsTrigger value="aulas">
-          <PlayCircle className="mr-1.5 h-4 w-4" /> Aulas
-        </TabsTrigger>
-        <TabsTrigger value="alunos">
-          <Users className="mr-1.5 h-4 w-4" /> Alunos
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="aulas" className="mt-4 space-y-4">
-        <div className="flex justify-end">
-          <Button onClick={() => edit("new")}>
-            <Plus className="h-4 w-4" /> Nova aula
-          </Button>
-        </div>
-        {!lessons.length ? (
-          <EmptyState icon={BookOpen} title="Nenhuma aula publicada" description="Cadastre a primeira aula com o link do vídeo." />
-        ) : (
-          MODULES.map((m) => {
-            const ofModule = lessons.filter((l) => l.module === m.id);
-            if (!ofModule.length) return null;
-            return (
-              <section key={m.id} className="rounded-xl border border-border bg-card">
-                <h3 className="border-b border-border px-4 py-3 font-semibold">{m.name}</h3>
-                <ul className="divide-y divide-border">
-                  {ofModule.map((l) => (
-                    <li key={l.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-                      <span className="w-10 text-muted-foreground">#{l.position}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{l.title}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {l.track}
-                          {l.section ? ` · seção ${l.section}` : ""}
-                          {l.video_url ? ` · ${toVideoEmbed(l.video_url) ? VIDEO_PROVIDER_LABEL[toVideoEmbed(l.video_url)!.provider] : "link inválido"}` : ""}
-                          {l.pdf ? " · PDF" : ""}
-                        </span>
-                      </span>
-                      <Button size="sm" variant="ghost" onClick={() => edit(l)} aria-label={`Editar ${l.title}`}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => remove(l)} aria-label={`Excluir ${l.title}`}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })
-        )}
-      </TabsContent>
-      <TabsContent value="alunos" className="mt-4">
-        <Students />
-      </TabsContent>
-
-      <Dialog open={!!editing} onOpenChange={(o) => !o && edit(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{editing === "new" ? "Nova aula" : "Editar aula"}</DialogTitle>
-          </DialogHeader>
-          {editing && (
-            <LessonEditor
-              key={editing === "new" ? "new" : editing.id}
-              lesson={editing === "new" ? undefined : editing}
-              onDone={() => edit(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(o) => !o && remove(null)}
-        title="Excluir aula?"
-        description="A aula e o progresso dos alunos nela serão apagados."
-        confirmLabel="Excluir aula"
-        variant="destructive"
-        loading={save.isPending}
-        onConfirm={() =>
-          removing &&
-          save.mutate(() => academyDb.from("academy_lessons").delete().eq("id", removing.id), {
-            onSuccess: () => {
-              toast.success("Aula excluída");
-              remove(null);
-            },
-          })
-        }
-      />
-    </Tabs>
-  );
-}
-
-function Students() {
-  const users = useAdminAccountAccess();
-  const [id, select] = useState("");
-  const save = useSave();
-  const enrollment = useQuery({
-    queryKey: ["academy", "student", id],
-    enabled: !!id,
-    queryFn: () =>
-      read<Array<{ modules: AcademyModule[]; project_start: string | null }>>(
-        academyDb.from("academy_students").select("*").eq("user_id", id),
-      ),
-  });
-  const student = enrollment.data?.[0];
-  const [mods, setMods] = useState<AcademyModule[]>([]);
-  const [start, setStart] = useState("");
-  useEffect(() => {
-    setMods(student?.modules ?? []);
-    setStart(student?.project_start ?? "");
-  }, [student, id]);
-  const trial = users.data?.find((u) => u.access.user_id === id)?.access.status === "trial";
-  const options = (users.data ?? [])
-    .filter((u) => u.access.status !== "admin")
-    .map((u) => ({ value: u.access.user_id, label: u.nome || u.email || u.access.user_id, hint: u.email }));
-
-  function enroll(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    save.mutate(
-      () =>
-        academyDb.from("academy_students").upsert({
-          user_id: id,
-          modules: mods,
-          project_start: start || null,
-        }),
-      { onSuccess: () => toast.success("Acesso salvo") },
-    );
-  }
-
-  return (
-    <section className="max-w-xl space-y-4 rounded-xl border border-border bg-card p-5">
-      <div>
-        <h3 className="font-semibold">Acesso e início do projeto</h3>
-        <p className="text-sm text-muted-foreground">
-          Libere os módulos de cada cliente. A data de início define o prazo de cada aula.
-        </p>
-      </div>
-      <SearchSelect
-        label="Aluno"
-        options={options}
-        value={id}
-        onChange={select}
-        placeholder="Selecione um aluno"
-        searchPlaceholder="Buscar por nome ou e-mail"
-      />
-      {(users.isError || enrollment.isError) && (
-        <p role="alert" className="text-sm text-destructive">
-          Erro ao consultar alunos.
-        </p>
-      )}
-      {enrollment.data && id && (
-        <form onSubmit={enroll} className="space-y-4">
-          {trial && (
-            <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-              Durante o teste, somente o módulo CRM fica disponível. As liberações abaixo valem depois do teste.
-            </p>
-          )}
-          <div className="space-y-2">
-            {MODULES.map((m) => (
-              <label key={m.id} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={mods.includes(m.id)}
-                  onCheckedChange={(v) =>
-                    setMods((cur) => (v === true ? [...new Set([...cur, m.id])] : cur.filter((x) => x !== m.id)))
-                  }
-                />
-                {m.name}
-              </label>
-            ))}
-          </div>
-          <div className="space-y-1.5">
-            <Label>Início do projeto</Label>
-            <DatePickerField value={start} onChange={setStart} />
-          </div>
-          <Button disabled={save.isPending}>Salvar acesso</Button>
-        </form>
-      )}
-    </section>
-  );
-}
-
-function LessonEditor({ lesson: l, onDone }: { lesson?: Lesson; onDone: () => void }) {
-  const save = useSave();
-  const [module, setModule] = useState<AcademyModule>(l?.module ?? "crm");
-  const [section, setSection] = useState(l?.section ?? "");
-  const [video, setVideo] = useState(l?.video_url ?? "");
-  const embed = toVideoEmbed(video);
-  const sections = Object.keys(DASHBOARD_ROUTES)
-    .filter((k) => k !== "academy")
-    .map((k) => ({ value: k, label: k }));
-
-  function publish(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const field = (key: string) => String(data.get(key) || "").trim();
-    const file = data.get("pdf") as File | null;
-    if (!field("title") || !field("track")) return toast.error("Informe título e trilha.");
-    if (video && !embed) return toast.error("Use um link do YouTube, Vimeo ou Panda Video.");
-    if (!video && !file?.size && !l?.pdf) return toast.error("Inclua o link do vídeo ou um PDF.");
-    save.mutate(
-      async () => {
-        let pdf = l?.pdf ?? null;
-        if (file?.size) {
-          const path = `${module}/${crypto.randomUUID()}.pdf`;
-          pdf = (await read(bucket().upload(path, file, { contentType: "application/pdf" }))).path;
-        }
-        const row = {
-          module,
-          title: field("title"),
-          description: field("description") || null,
-          track: field("track"),
-          position: Number(field("position") || 0),
-          section: section || null,
-          due_days: field("days") ? Number(field("days")) : null,
-          video_url: video.trim() || null,
-          pdf,
-        };
-        return l
-          ? academyDb.from("academy_lessons").update(row).eq("id", l.id)
-          : academyDb.from("academy_lessons").insert(row);
-      },
-      {
-        onSuccess: () => {
-          toast.success("Aula salva");
-          onDone();
-        },
-      },
-    );
-  }
-
-  return (
-    <form onSubmit={publish} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SearchSelect
-          label="Módulo"
-          options={MODULES.map((m) => ({ value: m.id, label: m.name }))}
-          value={module}
-          onChange={(v) => setModule(v as AcademyModule)}
-          disabled={!!l?.pdf}
-        />
-        <SearchSelect
-          label="Seção do CRM"
-          options={sections}
-          value={section}
-          onChange={setSection}
-          allowEmpty
-          emptyLabel="Sem vínculo"
-        />
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="lesson-title">Título</Label>
-          <Input id="lesson-title" name="title" required maxLength={180} defaultValue={l?.title} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="lesson-track">Trilha</Label>
-          <Input id="lesson-track" name="track" required maxLength={120} defaultValue={l?.track} placeholder="Ex.: Primeiros passos" />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="lesson-position">Ordem</Label>
-            <Input id="lesson-position" type="number" min="0" name="position" defaultValue={l?.position ?? 1} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lesson-days">Prazo (dias)</Label>
-            <Input id="lesson-days" type="number" min="0" max="3650" name="days" defaultValue={l?.due_days ?? ""} />
-          </div>
-        </div>
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="lesson-video">Link do vídeo</Label>
-          <Input
-            id="lesson-video"
-            type="url"
-            value={video}
-            onChange={(e) => setVideo(e.target.value)}
-            placeholder="https://player-vz-....tv.pandavideo.com.br/embed/?v=... ou link do YouTube/Vimeo"
-          />
-          <p className={cn("text-xs", video && !embed ? "text-destructive" : "text-muted-foreground")}>
-            {!video
-              ? "Panda Video, Vimeo ou YouTube (não listado). O vídeo toca dentro do CRM."
-              : embed
-                ? `Reconhecido: ${VIDEO_PROVIDER_LABEL[embed.provider]}`
-                : "Link não reconhecido. Use YouTube, Vimeo ou o link de embed do Panda Video."}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {moduleName(l.module)} · {track} · {position}
+            </span>
+            {l.due_days !== null &&
+              (due ? (
+                <Badge variant={late ? "destructive" : "outline"}>Prazo {format(due, "dd/MM/yyyy")}</Badge>
+              ) : (
+                <Badge variant="outline">{l.due_days} dias após o início do projeto</Badge>
+              ))}
           </p>
+          <h2 className="font-display text-xl font-semibold">{l.title}</h2>
         </div>
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="lesson-description">Descrição</Label>
-          <Textarea id="lesson-description" name="description" maxLength={4000} rows={3} defaultValue={l?.description ?? ""} />
-        </div>
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="lesson-pdf">{l?.pdf ? "Substituir material em PDF" : "Material em PDF (opcional, até 25 MB)"}</Label>
-          <Input id="lesson-pdf" type="file" name="pdf" accept="application/pdf" />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="icon" disabled={!onPrev} onClick={onPrev} aria-label="Aula anterior" title="Aula anterior">
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button
+            disabled={save.isPending || done === undefined}
+            variant={done ? "outline" : "default"}
+            onClick={() =>
+              save.mutate(
+                () =>
+                  done
+                    ? academyDb.from("academy_progress").delete().eq("lesson_id", l.id)
+                    : academyDb.from("academy_progress").insert({ lesson_id: l.id }),
+                { onSuccess: () => !done && onCompleted() },
+              )
+            }
+          >
+            {done === undefined ? (
+              "Progresso indisponível"
+            ) : done ? (
+              <>
+                <CheckCircle2 className="h-4 w-4" /> Concluída
+              </>
+            ) : (
+              "Marcar como concluída"
+            )}
+          </Button>
+          <Button variant="outline" disabled={!onNext} onClick={onNext} aria-label="Próxima aula" title="Próxima aula">
+            <span className="hidden sm:inline">Próxima aula</span> <ChevronRight className="h-4 w-4" />
+          </Button>
         </div>
       </div>
-      <FormActions
-        onCancel={onDone}
-        loading={save.isPending}
-        submitLabel={l ? "Salvar alterações" : "Publicar aula"}
-      />
-    </form>
+
+      <Tabs defaultValue="descricao">
+        <TabsList>
+          <TabsTrigger value="descricao">Descrição</TabsTrigger>
+          <TabsTrigger value="materiais">Materiais{l.pdf ? " (1)" : ""}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="descricao" className="mt-3">
+          {l.description ? (
+            <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{l.description}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Esta aula não tem descrição.</p>
+          )}
+        </TabsContent>
+        <TabsContent value="materiais" className="mt-3">
+          {l.pdf ? (
+            <Button variant="outline" disabled={pdf.isPending} onClick={() => pdf.mutate()}>
+              <FileText className="h-4 w-4" /> Abrir material em PDF
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nenhum material complementar nesta aula.</p>
+          )}
+        </TabsContent>
+      </Tabs>
+    </article>
   );
 }
