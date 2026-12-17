@@ -44,6 +44,7 @@ import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { CRM_VERSION } from "@/lib/version";
 import { useBusinessSegment } from "@/hooks/useBusinessSegment";
 import { BRAND } from "@/lib/brand";
+import { useAcademySections } from "@/hooks/useAcademySections";
 
 interface SidebarProps {
   activeItem: string;
@@ -112,6 +113,7 @@ const Sidebar = ({
   const { data: inboxUnread = 0 } = useInboxTotalUnread();
   const planoBasico = usePlanoBasico();
   const { showEntregas } = useBusinessSegment();
+  const { data: academySections } = useAcademySections();
   const clienteBadge = clienteTasksToday.length;
   const today = startOfDay(new Date());
   const tarefasBadge = allPending.filter((t) => {
@@ -278,7 +280,7 @@ const Sidebar = ({
           {!isImpersonating && (
             <div className="mb-2 border-b border-sidebar-border pb-2">
               {renderItem({ id: 'academy', label: 'Avanzo Academy', icon: GraduationCap })}
-              {sectionTitle && !['academy', 'inicio', 'admin'].includes(activeItem) && (
+              {sectionTitle && !['academy', 'admin'].includes(activeItem) && academySections?.has(activeItem) && (
                 <Link
                   to={`/academy?secao=${encodeURIComponent(activeItem)}`}
                   onClick={onMobileClose}

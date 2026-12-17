@@ -1,6 +1,6 @@
 import { useReviewLocale } from "@/i18n/ReviewLocale";
 import { CSSProperties, ReactNode, useCallback, useEffect, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { useUserRole } from "@/hooks/useUserRole";
 import Sidebar from "@/components/Sidebar";
@@ -8,7 +8,8 @@ import TrialBanner from "@/components/account/TrialBanner";
 import WelcomeModal from "@/components/WelcomeModal";
 import BusinessSegmentGate from "@/components/account/BusinessSegmentGate";
 import LgpdConsentGate from "@/components/account/LgpdConsentGate";
-import { X, Menu } from "lucide-react";
+import { X, Menu, GraduationCap } from "lucide-react";
+import { useAcademySections } from "@/hooks/useAcademySections";
 import logo from "@/assets/logo.png";
 
 const MENU_COLLAPSED_KEY = "crm.menu.recolhido";
@@ -134,6 +135,8 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const getActiveItem = () => dashboardActiveItem(location.pathname);
 
   const currentTitle = DASHBOARD_TITLES[getActiveItem()] ?? "CRM";
+  const { data: academySections } = useAcademySections();
+  const lessonsHere = !isImpersonating && academySections?.has(getActiveItem()) ? getActiveItem() : null;
 
   const handleItemClick = (item: string) => {
     navigate(DASHBOARD_ROUTES[item] || "/leads");
@@ -184,9 +187,20 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         <h1 className="flex-1 text-center font-display font-semibold text-base text-foreground truncate">
           {t(currentTitle)}
         </h1>
-        <div className="flex items-center justify-center w-11 h-11">
-          <img src={logo} alt="Logo" className="w-7 h-7 object-contain" />
-        </div>
+        {lessonsHere ? (
+          <Link
+            to={`/academy?secao=${encodeURIComponent(lessonsHere)}`}
+            className="inline-flex items-center justify-center w-11 h-11 rounded-md text-primary hover:bg-muted"
+            aria-label={t("Aulas desta tela")}
+            title={t("Aulas desta tela")}
+          >
+            <GraduationCap className="w-6 h-6" />
+          </Link>
+        ) : (
+          <div className="flex items-center justify-center w-11 h-11">
+            <img src={logo} alt="Logo" className="w-7 h-7 object-contain" />
+          </div>
+        )}
       </div>
       <main className={`${collapsed ? "lg:ml-[72px]" : "lg:ml-64"} px-3 py-4 sm:p-6 lg:p-8 transition-[margin] duration-200 ease-out`}>
         <div className="fixed top-0 right-0 w-[500px] h-[500px] bg-gradient-glow pointer-events-none opacity-50" />
