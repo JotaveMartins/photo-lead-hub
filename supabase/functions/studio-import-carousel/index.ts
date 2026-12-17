@@ -11,7 +11,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
  * POST com x-api-key (CRM_API_KEY ou CRM_API_KEY_N8N).
  * acao "criar": { email, projeto, legenda } -> { project_id, carousel_id }
  * acao "lamina": { carousel_id, ordem, imagem_base64, nome? } -> { slide_id, photo_id }
- * acao "agendar": { carousel_id, quando } -> { post_id, scheduled_at, instagram } (Gestão Interna, área de social media)
+ * acao "agendar": { carousel_id, quando, legenda? } -> { post_id, scheduled_at, instagram } (Gestão Interna, área de social media)
  * acao "cancelar": { post_id } -> { post_id, status }
  * acao "status": { post_id } -> { status, scheduled_at, published_at, instagram_permalink, last_error }
  * STUDIO_HUB_API_KEY é a chave usada só pela Gestão Interna.

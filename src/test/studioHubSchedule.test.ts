@@ -58,10 +58,11 @@ describe("agendamento pela Gestão Interna", () => {
 
   it("prepara as imagens finais e cria o post agendado no Instagram conectado", async () => {
     const { db, calls, uploads } = fakeDb();
-    const out = await scheduleImport(db, { carousel_id: CAROUSEL, quando: "2027-01-04T11:00:00-03:00" }, NOW);
+    const out = await scheduleImport(db, { carousel_id: CAROUSEL, quando: "2027-01-04T11:00:00-03:00", legenda: "Nova legenda" }, NOW);
     expect(out).toEqual({ post_id: "scheduled_posts-new", scheduled_at: "2027-01-04T14:00:00.000Z", instagram: "avanzo.digital" });
     expect(uploads).toEqual([`carousel-renders:owner/${CAROUSEL}/hub-01.jpg`, `carousel-renders:owner/${CAROUSEL}/hub-02.jpg`]);
     expect(calls["carousels.update"][0].rendered_slides).toHaveLength(2);
+    expect(calls["carousels.update"][0].legenda).toBe("Nova legenda");
     expect(calls["scheduled_posts.insert"][0]).toMatchObject({ user_id: "owner", social_account_id: "acc", status: "agendado" });
   });
 

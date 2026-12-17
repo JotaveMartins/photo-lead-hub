@@ -152,7 +152,7 @@ function isJpeg(bytes: Uint8Array) {
  * Prepara as imagens finais (JPEG, exigência do Instagram) e cria ou remarca o post agendado
  * na conta do Instagram conectada ao dono do carrossel. A publicação continua com o run-scheduled-posts.
  */
-export async function scheduleImport(db: Db, input: { carousel_id: unknown; quando: unknown }, now = Date.now()) {
+export async function scheduleImport(db: Db, input: { carousel_id: unknown; quando: unknown; legenda?: unknown }, now = Date.now()) {
   const carousel = await importedCarousel(db, input.carousel_id);
   const scheduledAt = parseWhen(input.quando, now);
 
@@ -180,7 +180,10 @@ export async function scheduleImport(db: Db, input: { carousel_id: unknown; quan
     paths.push(path);
     meta.push({ path, file_size: bytes.length, width: 1080, height: 1350, mime_type: "image/jpeg" });
   }
-  const { error: renderError } = await db.from("carousels").update({ rendered_slides: paths, rendered_meta: meta }).eq("id", carousel.id);
+  const update: Record<string, unknown> = { rendered_slides: paths, rendered_meta: meta };
+  // A legenda pode ter sido corrigida na Gestão Interna depois da importação.
+  if (typeof input.legenda === "string") update.legenda = input.legenda.slice(0, 2200);
+  const { error: renderError } = await db.from("carousels").update(update).eq("id", carousel.id);
   if (renderError) throw renderError;
 
   const { data: account, error: accountError } = await db.from("social_accounts")
