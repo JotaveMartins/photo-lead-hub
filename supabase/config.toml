@@ -50,3 +50,6 @@ verify_jwt = false
 
 [functions.diagnose-whatsapp-delivery]
 verify_jwt = false
+
+[functions.studio-import-carousel]
+verify_jwt = false
