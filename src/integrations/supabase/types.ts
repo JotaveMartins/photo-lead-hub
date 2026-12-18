@@ -2973,6 +2973,66 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_cloud_accounts: {
+        Row: {
+          access_token: string
+          business_id: string | null
+          created_at: string
+          display_phone_number: string | null
+          instance_id: string
+          is_coexistence: boolean
+          last_inbound_at: string | null
+          phone_number_id: string
+          token_expires_at: string | null
+          updated_at: string
+          user_id: string
+          verified_name: string | null
+          waba_id: string
+          webhook_subscribed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_token: string
+          business_id?: string | null
+          created_at?: string
+          display_phone_number?: string | null
+          instance_id: string
+          is_coexistence?: boolean
+          last_inbound_at?: string | null
+          phone_number_id: string
+          token_expires_at?: string | null
+          updated_at?: string
+          user_id: string
+          verified_name?: string | null
+          waba_id: string
+          webhook_subscribed_at?: string | null
+        }
+        Update: {
+          access_token?: string
+          business_id?: string | null
+          created_at?: string
+          display_phone_number?: string | null
+          instance_id?: string
+          is_coexistence?: boolean
+          last_inbound_at?: string | null
+          phone_number_id?: string
+          token_expires_at?: string | null
+          updated_at?: string
+          user_id?: string
+          verified_name?: string | null
+          waba_id?: string
+          webhook_subscribed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_cloud_accounts_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: true
+            referencedRelation: "whatsapp_instances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_instances: {
         Row: {
           api_key: string | null
@@ -2982,6 +3042,7 @@ export type Database = {
           instance_key: string | null
           name: string
           phone_number: string | null
+          provider: string
           qr_code: string | null
           qr_code_updated_at: string | null
           status: string | null
@@ -2997,6 +3058,7 @@ export type Database = {
           instance_key?: string | null
           name: string
           phone_number?: string | null
+          provider?: string
           qr_code?: string | null
           qr_code_updated_at?: string | null
           status?: string | null
@@ -3011,6 +3073,7 @@ export type Database = {
           instance_key?: string | null
           name?: string
           phone_number?: string | null
+          provider?: string
           qr_code?: string | null
           qr_code_updated_at?: string | null
           status?: string | null

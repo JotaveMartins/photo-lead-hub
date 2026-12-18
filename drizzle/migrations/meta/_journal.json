@@ -302,6 +302,13 @@
       "when": 1797609600002,
       "tag": "0042_whatsapp_cloud_api",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797610888871,
+      "tag": "0043_apply_pending_whatsapp_cloud_api",
+      "breakpoints": true
     }
   ]
 }
