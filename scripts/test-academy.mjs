@@ -149,4 +149,20 @@ await assert.rejects(
   /row-level security/,
 );
 console.log("academy + lgpd + capas: ok");
+// Academy por tipo de conta: cliente da assessoria vê tudo; teste e plano só do CRM veem CRM e o que o admin liberar.
+await db.exec(`reset role; ${migration("20261218180000_academy_acesso_por_plano")};
+  insert into crm_access_audit(user_id,new_access) select '${user}','{}' where false;
+  update crm_account_access set mode='legacy', trial_started_at=null, trial_ends_at=null where user_id='${user}';
+  update crm_account_access set mode='trial', trial_started_at=now(), trial_ends_at=now()+interval '30 days' where user_id='${other}';
+  set role authenticated; set test.admin='false'`);
+const mods = async () => (await rows("select unnest(public.academy_modules()) m order by 1")).map((r) => r.m).join();
+await db.exec(`set test.uid='${user}'`);
+assert.equal(await mods(), "comercial,crm,financas,growth,marketing");
+await db.exec(`set test.uid='${other}'`);
+assert.equal(await mods(), "crm");
+await db.exec(`reset role; update academy_students set modules='{crm,growth}' where user_id='${other}'; update crm_account_access set mode='manual', plan='anual', valid_until=now()+interval '1 year' where user_id='${other}'; set role authenticated`);
+assert.equal(await mods(), "crm,growth");
+await assert.rejects(db.exec(`select public.admin_manage_crm_access('${other}','grant_cliente')`), /Somente administradores/);
+console.log("academy por tipo de conta: ok");
+
 await db.close();

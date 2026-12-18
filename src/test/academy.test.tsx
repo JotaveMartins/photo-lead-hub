@@ -94,7 +94,7 @@ it("filtra a seção, calcula o prazo na virada do ano e navega entre as aulas",
   // Vitrine: área liberada mostra o módulo com progresso, as outras aparecem bloqueadas com a capa.
   expect(await screen.findByRole("button", { name: "Início" })).toBeEnabled();
   expect(screen.getByText(/1 de 2 aulas concluídas/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Termos primordiais (bloqueado)" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Termos primordiais (bloqueado, falar com a Avanzo para liberar)" })).toBeEnabled();
   expect(screen.getAllByText(/Em breve. Os conteúdos/)).toHaveLength(3);
   expect(screen.getByText("Continuar de onde parei")).toBeInTheDocument();
 

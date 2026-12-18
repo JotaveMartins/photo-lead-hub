@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { format, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccountAccess } from "@/hooks/useAccountAccess";
+import { academyUnlockUrl } from "@/lib/accountAccess";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -402,6 +403,19 @@ function Home({
                     {!row.open && <Lock className="h-4 w-4 text-muted-foreground" aria-label="Bloqueado" />}
                   </h2>
                   <p className="text-xs text-muted-foreground">{row.description}</p>
+                  {!row.open && !permissionsError && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Conteúdo exclusivo para clientes da assessoria Avanzo.{" "}
+                      <a
+                        href={academyUnlockUrl(row.name)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        Falar com a Avanzo para liberar
+                      </a>
+                    </p>
+                  )}
                 </div>
                 {row.open && hasProgress && total > 0 && (
                   <p className="text-xs text-muted-foreground">
@@ -479,9 +493,9 @@ function TrackCard({
   return (
     <button
       type="button"
-      disabled={locked || soon}
-      onClick={onOpen}
-      aria-label={locked ? `${group.name} (bloqueado)` : soon ? `${group.name} (em breve)` : group.name}
+      disabled={soon}
+      onClick={locked ? () => window.open(academyUnlockUrl(group.name), "_blank", "noopener,noreferrer") : onOpen}
+      aria-label={locked ? `${group.name} (bloqueado, falar com a Avanzo para liberar)` : soon ? `${group.name} (em breve)` : group.name}
       className="group w-[150px] shrink-0 snap-start text-left sm:w-[190px] lg:w-[230px]"
     >
       <span className="relative block aspect-[2/3] overflow-hidden rounded-xl border border-border bg-card transition-all duration-200 group-enabled:group-hover:-translate-y-1 group-enabled:group-hover:border-primary/70 group-enabled:group-hover:shadow-glow">
@@ -507,7 +521,7 @@ function TrackCard({
       <span className="mt-2 block truncate text-sm font-medium">{group.name}</span>
       <span className="block text-xs text-muted-foreground">
         {locked
-          ? "Bloqueado"
+          ? "Bloqueado · clique para liberar"
           : soon
             ? "Em breve"
             : `${total} ${total === 1 ? "aula" : "aulas"}${hasProgress && total ? ` · ${pct}%` : ""}`}

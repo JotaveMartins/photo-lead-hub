@@ -22,6 +22,10 @@ export const supportUrl = (plan?: string) => `https://wa.me/${CRM_SUPPORT_PHONE}
   plan ? `Olá! Quero contratar o plano ${plan} do CRM. Podem me ajudar?` : "Olá! Quero continuar usando o CRM. Podem me ajudar com a contratação?",
 )}`;
 export const accessStatusLabel = (access: AccountAccess) => ({
-  admin: "Administrador", legacy: "Acesso anterior mantido", trial: "Em teste", manual: "Plano ativo",
+  admin: "Administrador", legacy: "Cliente da assessoria", trial: "Em teste", manual: "Plano ativo",
   expired: "Acesso vencido", blocked: "Conta bloqueada", pending_confirmation: "Aguardando confirmação de e-mail", unavailable: "Acesso não configurado",
 })[access.status];
+
+/** Link para falar com a Avanzo e liberar uma área bloqueada da Academy. */
+export const academyUnlockUrl = (area: string) =>
+  `https://wa.me/${CRM_SUPPORT_PHONE}?text=${encodeURIComponent(`Olá! Quero liberar o conteúdo de ${area} na Avanzo Academy. Podem me ajudar?`)}`;
