@@ -59,16 +59,18 @@ Deno.serve(async (req) => {
     const inactive = await inactiveCrmResponse(db, ownerId, corsHeaders);
     if (inactive) return inactive;
 
-    if (typeof code !== "string" || !code || !isGraphId(waba_id) || !isGraphId(phone_number_id)) {
+    // A janela da Meta às vezes devolve só o código, sem os ids (a mensagem FINISH não chega).
+    // Nesse caso os ids são descobertos abaixo, pelo próprio token.
+    const idsSent = waba_id || phone_number_id;
+    if (typeof code !== "string" || !code || (idsSent && (!isGraphId(waba_id) || !isGraphId(phone_number_id)))) {
       return json({ error: "Dados do cadastro da Meta incompletos. Tente conectar de novo." }, 400);
     }
 
     // WABAs usadas por outro sistema com o mesmo app (ex.: Avanzo OS) não podem ser ligadas ao CRM:
     // o override do webhook desviaria as mensagens delas para cá.
     const reserved = (Deno.env.get("WHATSAPP_CLOUD_RESERVED_WABA_IDS") ?? "").split(",").map((v) => v.trim()).filter(Boolean);
-    if (reserved.includes(waba_id)) {
-      return json({ error: "Esta conta do WhatsApp já é usada em outro sistema da Avanzo e não pode ser conectada aqui." }, 409);
-    }
+    const reservedError = () => json({ error: "Esta conta do WhatsApp já é usada em outro sistema da Avanzo e não pode ser conectada aqui." }, 409);
+    if (idsSent && reserved.includes(waba_id)) return reservedError();
 
     const appId = Deno.env.get("WHATSAPP_APP_ID");
     const appSecret = Deno.env.get("WHATSAPP_APP_SECRET");
@@ -93,11 +95,56 @@ Deno.serve(async (req) => {
     const graph = (path: string, init?: RequestInit) =>
       fetch(`${GRAPH_BASE}/${path}`, { ...init, headers: { Authorization: `Bearer ${accessToken}`, ...(init?.headers ?? {}) } });
 
+    // 1b. Sem ids da janela: usa só as WABAs que a pessoa compartilhou NESTE login (granular_scopes)
+    // e exige exatamente um número em coexistência, para nunca escolher um número por engano.
+    let wabaId: string = idsSent ? waba_id : "";
+    let phoneId: string = idsSent ? phone_number_id : "";
+    if (!idsSent) {
+      const dbg = await fetch(`${GRAPH_BASE}/debug_token?input_token=${encodeURIComponent(accessToken)}`, {
+        headers: { Authorization: `Bearer ${appId}|${appSecret}` },
+      });
+      const dbgJson = await dbg.json().catch(() => ({}));
+      const scopes = dbgJson?.data?.granular_scopes ?? [];
+      const wabaIds: string[] = [...new Set(scopes
+        .filter((sc: any) => sc?.scope === "whatsapp_business_management" || sc?.scope === "whatsapp_business_messaging")
+        .flatMap((sc: any) => (Array.isArray(sc?.target_ids) ? sc.target_ids.map(String) : [])))]
+        .filter((id) => isGraphId(id) && !reserved.includes(id));
+      const candidates: { waba: string; phone: string; display: string }[] = [];
+      for (const id of wabaIds) {
+        const r = await graph(`${id}/phone_numbers?fields=id,display_phone_number,is_on_biz_app`);
+        const j = await r.json().catch(() => ({}));
+        for (const p of j?.data ?? []) {
+          if (p?.is_on_biz_app !== false) candidates.push({ waba: id, phone: String(p.id), display: String(p.display_phone_number ?? "") });
+        }
+      }
+      console.log(`cloud-connect: sem ids da janela; ${wabaIds.length} WABA(s), ${candidates.length} número(s) em coexistência`);
+      if (candidates.length === 0) {
+        return json({ error: "A Meta não compartilhou nenhum número do app WhatsApp Business. Conecte de novo e, na janela da Meta, siga até escolher o número e ler o QR Code no celular." }, 400);
+      }
+      if (candidates.length > 1) {
+        return json({ error: `A Meta compartilhou mais de um número (${candidates.map((c) => c.display).join(", ")}). Conecte de novo e escolha só o número que vai usar no CRM.` }, 409);
+      }
+      wabaId = candidates[0].waba;
+      phoneId = candidates[0].phone;
+    }
+    if (reserved.includes(wabaId)) return reservedError();
+
+    // WABA já assinada por este app sem o webhook do CRM = usada pelo Avanzo OS (webhook padrão).
+    // Conectar aqui desviaria as mensagens dela, então recusa.
+    const callback = `${Deno.env.get("SUPABASE_URL")}/functions/v1/whatsapp-cloud-webhook`;
+    const subsResp = await graph(`${wabaId}/subscribed_apps`);
+    const subsJson = await subsResp.json().catch(() => ({}));
+    const ourSub = (subsJson?.data ?? []).find((a: any) => String(a?.whatsapp_business_api_data?.id ?? a?.id ?? "") === appId);
+    if (ourSub && ourSub.override_callback_uri !== callback) {
+      console.warn(`cloud-connect: WABA ${wabaId} já usa o webhook padrão do app, recusada`);
+      return reservedError();
+    }
+
     // 2. O número precisa ser da WABA que o token enxerga
-    const phonesResp = await graph(`${waba_id}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`);
+    const phonesResp = await graph(`${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`);
     const phones = await phonesResp.json().catch(() => ({}));
     if (!phonesResp.ok) return json({ error: friendlyCloudError(phones) }, 400);
-    const phone = (phones.data ?? []).find((p: any) => String(p.id) === phone_number_id);
+    const phone = (phones.data ?? []).find((p: any) => String(p.id) === phoneId);
     if (!phone) return json({ error: "Esse número não pertence à conta do WhatsApp escolhida." }, 400);
     if (phone.is_on_biz_app === false) {
       return json({ error: "O CRM conecta só em coexistência: o número precisa continuar no app WhatsApp Business do celular." }, 400);
@@ -105,14 +152,13 @@ Deno.serve(async (req) => {
 
     // 3. Número já ligado a outra conta do CRM?
     const { data: taken } = await db.from("whatsapp_cloud_accounts").select("instance_id, user_id")
-      .eq("phone_number_id", phone_number_id).maybeSingle();
+      .eq("phone_number_id", phoneId).maybeSingle();
     if (taken && taken.user_id !== ownerId) {
       return json({ error: "Esse número já está conectado em outra conta do CRM." }, 409);
     }
 
     // 4. Assina o app na WABA com o webhook do CRM
-    const callback = `${Deno.env.get("SUPABASE_URL")}/functions/v1/whatsapp-cloud-webhook`;
-    const subResp = await graph(`${waba_id}/subscribed_apps`, {
+    const subResp = await graph(`${wabaId}/subscribed_apps`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ override_callback_uri: callback, verify_token: verifyToken }),
@@ -146,7 +192,7 @@ Deno.serve(async (req) => {
     }
     const { error: accErr } = await db.from("whatsapp_cloud_accounts").upsert({
       instance_id: instanceId, user_id: ownerId, business_id: isGraphId(business_id) ? business_id : null,
-      waba_id, phone_number_id, display_phone_number: display, verified_name: phone.verified_name ?? null,
+      waba_id: wabaId, phone_number_id: phoneId, display_phone_number: display, verified_name: phone.verified_name ?? null,
       is_coexistence: phone.is_on_biz_app !== false, access_token: accessToken, token_expires_at: expiresAt,
       webhook_subscribed_at: now, updated_at: now,
     }, { onConflict: "instance_id" });

@@ -86,22 +86,30 @@ export function loadFacebookSdk(): Promise<void> {
 }
 
 // Abre o Cadastro Incorporado e devolve o código + ids da conta escolhida.
-export async function runEmbeddedSignup(): Promise<EmbeddedSignupResult & { code: string }> {
+// Sem a mensagem FINISH da janela, o backend descobre a conta pelo próprio token.
+export type EmbeddedSignupOutcome = (EmbeddedSignupResult | { waba_id: ""; phone_number_id: ""; business_id: null; event: "CODE_ONLY" }) & { code: string };
+// O código da Meta vale cerca de 30 segundos: espera pouco pela mensagem FINISH.
+const FINISH_GRACE_MS = 5_000;
+
+export async function runEmbeddedSignup(): Promise<EmbeddedSignupOutcome> {
   if (!isOfficialConfigured()) throw new Error("A conexão oficial ainda não foi liberada pela Meta.");
   await loadFacebookSdk();
   return new Promise((resolve, reject) => {
     let result: EmbeddedSignupResult | null = null;
     let code: string | null = null;
     let settled = false;
-    const finish = (err?: Error) => {
+    const finish = (err?: Error, codeOnly = false) => {
       if (settled) return;
-      if (!err && !(result && code)) return;
+      if (!err && !codeOnly && !(result && code)) return;
       settled = true;
       window.removeEventListener("message", onMessage);
-      if (err) reject(err); else resolve({ ...result!, code: code! });
+      if (err) reject(err);
+      else if (result) resolve({ ...result, code: code! });
+      else resolve({ waba_id: "", phone_number_id: "", business_id: null, event: "CODE_ONLY", code: code! });
     };
     const onMessage = (ev: MessageEvent) => {
       const parsed = readEmbeddedSignupMessage(ev.origin, ev.data);
+      if (parsed.kind !== "ignore") console.info("[WhatsApp oficial] mensagem da Meta:", parsed.kind);
       if (parsed.kind === "finish") { result = parsed.data; finish(); }
       else if (parsed.kind === "cancel") finish(new Error(parsed.error || "Conexão cancelada antes de terminar."));
     };
@@ -109,7 +117,11 @@ export async function runEmbeddedSignup(): Promise<EmbeddedSignupResult & { code
     window.FB?.login((response: FacebookLoginResponse) => {
       code = response?.authResponse?.code ?? null;
       if (!code) finish(new Error("Conexão cancelada antes de terminar."));
-      else finish();
+      else if (result) finish();
+      else {
+        console.info("[WhatsApp oficial] código recebido sem a mensagem FINISH; aguardando", FINISH_GRACE_MS, "ms");
+        setTimeout(() => finish(undefined, true), FINISH_GRACE_MS);
+      }
     }, {
       config_id: META_WA_CONFIG_ID,
       response_type: "code",
@@ -117,6 +129,6 @@ export async function runEmbeddedSignup(): Promise<EmbeddedSignupResult & { code
       extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
     });
     // Se a janela fechar sem a mensagem da Meta, desiste depois de um tempo.
-    setTimeout(() => finish(new Error("A Meta não confirmou a conexão. Tente de novo.")), 10 * 60_000);
+    setTimeout(() => finish(new Error("A Meta não confirmou a conexão. Tente de novo.")), 3 * 60_000);
   });
 }

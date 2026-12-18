@@ -322,6 +322,67 @@ describe("IA conversacional no WhatsApp oficial", () => {
   });
 });
 
+describe("whatsapp-cloud-connect", () => {
+  const ENV = {
+    SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+    WHATSAPP_APP_ID: "APP1", WHATSAPP_APP_SECRET: "s", WHATSAPP_CLOUD_VERIFY_TOKEN: "v", WHATSAPP_CLOUD_RESERVED_WABA_IDS: "999999",
+  };
+  const CALLBACK = "https://example.supabase.co/functions/v1/whatsapp-cloud-webhook";
+  const req = (body: Record<string, unknown>) => new Request("https://example.supabase.co/functions/v1/whatsapp-cloud-connect", {
+    method: "POST", headers: { Authorization: "Bearer owner-jwt", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  // Meta falsa: WABAs com seus números e assinaturas de app.
+  const meta = (wabas: Record<string, { phones: { id: string; display: string; biz?: boolean }[]; subs?: unknown[] }>) =>
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (u.pathname.endsWith("/oauth/access_token")) return reply({ access_token: "tok", expires_in: 5184000 });
+      if (u.pathname.endsWith("/debug_token")) {
+        return reply({ data: { granular_scopes: [{ scope: "whatsapp_business_management", target_ids: Object.keys(wabas) }] } });
+      }
+      const [, , waba, edge] = u.pathname.split("/");
+      if (edge === "phone_numbers") {
+        return reply({ data: (wabas[waba]?.phones ?? []).map((p) => ({ id: p.id, display_phone_number: p.display, is_on_biz_app: p.biz ?? true })) });
+      }
+      if (edge === "subscribed_apps") return reply(init?.method === "POST" ? { success: true } : { data: wabas[waba]?.subs ?? [] });
+      return reply({});
+    });
+
+  it("sem os ids da janela, conecta o único número compartilhado no login", async () => {
+    const db = fakeDb({ whatsapp_cloud_accounts: [], whatsapp_instances: [] });
+    const fetchMock = meta({ "111111": { phones: [{ id: "222222", display: "+55 81 99999-9999" }] } });
+    const res = await loadFunction("whatsapp-cloud-connect", db, fetchMock, ENV)(req({ code: "c", waba_id: "", phone_number_id: "" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true, display_phone_number: "+55 81 99999-9999" });
+    const acc = db.calls.find((c) => c.table === "whatsapp_cloud_accounts" && c.op === "upsert")!.payload;
+    expect(acc).toMatchObject({ waba_id: "111111", phone_number_id: "222222", user_id: "owner", access_token: "tok" });
+    const sub = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find((c) => c[1]?.method === "POST" && c[0].endsWith("/subscribed_apps"))!;
+    expect(JSON.parse(String(sub[1].body))).toMatchObject({ override_callback_uri: CALLBACK });
+  });
+
+  it("sem os ids, recusa quando há mais de um número e ignora WABAs reservadas", async () => {
+    const db = fakeDb({ whatsapp_cloud_accounts: [], whatsapp_instances: [] });
+    const fetchMock = meta({
+      "111111": { phones: [{ id: "222222", display: "+55 81 1" }, { id: "333333", display: "+55 81 2" }] },
+      "999999": { phones: [{ id: "444444", display: "+55 61 reservado" }] },
+    });
+    const res = await loadFunction("whatsapp-cloud-connect", db, fetchMock, ENV)(req({ code: "c" }));
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toMatch(/mais de um número/);
+    expect(body.error).not.toMatch(/reservado/);
+    expect(db.calls.filter((c) => c.op !== "select")).toEqual([]);
+  });
+
+  it("recusa WABA que já usa o webhook padrão do app (Avanzo OS)", async () => {
+    const db = fakeDb({ whatsapp_cloud_accounts: [], whatsapp_instances: [] });
+    const fetchMock = meta({ "111111": { phones: [{ id: "222222", display: "+55 81 1" }], subs: [{ whatsapp_business_api_data: { id: "APP1" } }] } });
+    const res = await loadFunction("whatsapp-cloud-connect", db, fetchMock, ENV)(req({ code: "c", waba_id: "111111", phone_number_id: "222222" }));
+    expect(res.status).toBe(409);
+    expect((fetchMock.mock.calls as unknown as [string, RequestInit][]).some((c) => c[1]?.method === "POST")).toBe(false);
+  });
+});
+
 describe("send-whatsapp-message pelo WhatsApp oficial", () => {
   const ENV = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY };
   const rows = () => ({
