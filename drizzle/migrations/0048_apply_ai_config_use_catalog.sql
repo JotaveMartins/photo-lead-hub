@@ -1,0 +1,1 @@
+ALTER TABLE public.ai_config ADD COLUMN IF NOT EXISTS use_catalog boolean NOT NULL DEFAULT true;
