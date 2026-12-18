@@ -3,6 +3,7 @@ import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { createQueryClient } from "@/lib/queryClient";
 const Academy = lazy(() => import("./pages/Academy"));
 const TermosPage = lazy(() => import("./pages/TermosPage"));
+const ExclusaoDadosPage = lazy(() => import("./pages/ExclusaoDadosPage"));
 const WhatsAppBioRedirectPage = lazy(() => import("./pages/WhatsAppBioRedirectPage"));
 const WhatsAppConfigPage = lazy(() => import("./pages/WhatsAppConfigPage"));
 const IntegracoesPage = lazy(() => import("./pages/IntegracoesPage"));
@@ -151,6 +152,7 @@ const AppRoutes = () => {
       <Route path="/w/:slug" element={<WhatsAppBioRedirectPage />} />
       <Route path="/academy" element={<Academy />} />
       <Route path="/termos" element={<TermosPage />} />
+      <Route path="/exclusao-de-dados" element={<ExclusaoDadosPage />} />
       <Route path="/auth" element={<Auth />} />
       <Route path="/oauth/google-calendar/callback" element={<GoogleCalendarOAuthCallbackPage />} />
       <Route path="/oauth/instagram/callback" element={<InstagramOAuthCallbackPage />} />
