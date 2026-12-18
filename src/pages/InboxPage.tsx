@@ -36,7 +36,7 @@ import { useCreateLead } from "@/hooks/useLeads";
 import LeadModal from "@/components/LeadModal";
 import LeadColorTagPicker from "@/components/LeadColorTagPicker";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
@@ -168,10 +168,16 @@ const NotesPanel = ({ conversationId }: NotesPanelProps) => {
 const InboxPage = () => {
   const effectiveUserId = useEffectiveUserId();
   const [activeStatus, setActiveStatus] = useState<InboxStatus>("open");
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Abre direto uma conversa vinda de outro lugar do CRM (ex.: Início, "Esperando resposta").
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(() => searchParams.get("c"));
+  useEffect(() => {
+    if (!searchParams.get("c")) return;
+    setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete("c"); return next; }, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [searchTerm, setSearchTerm] = useState("");
   const [messageText, setMessageText] = useState("");
-  const [mobileShowChat, setMobileShowChat] = useState(false);
+  const [mobileShowChat, setMobileShowChat] = useState(() => !!new URLSearchParams(window.location.search).get("c"));
   const [showNotes, setShowNotes] = useState(false);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
   const [showInfoPanel, setShowInfoPanel] = useState(false);

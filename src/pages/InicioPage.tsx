@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useAllPendingTasks } from "@/hooks/useLeadTasks";
+import AttentionCard from "@/components/inicio/AttentionCard";
 import { useEvents } from "@/hooks/useEvents";
 import { useAllCobrancas } from "@/hooks/useCobrancas";
 import { useDespesas } from "@/hooks/useDespesas";
@@ -317,6 +318,8 @@ const InicioPage = () => {
             </p>
           </div>
         </div>
+
+        <AttentionCard />
 
         {/* KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
