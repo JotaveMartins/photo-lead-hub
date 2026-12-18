@@ -3128,6 +3128,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      inbox_search_normalize: { Args: { p_text: string }; Returns: string }
       purge_old_webhook_logs: {
         Args: { p_batch?: number; p_keep_days?: number }
         Returns: number
@@ -3145,6 +3146,15 @@ export type Database = {
         Returns: {
           message: string
           phone: string
+        }[]
+      }
+      search_inbox_messages: {
+        Args: { p_term: string; p_user_id: string }
+        Returns: {
+          body: string
+          conversation_id: string
+          created_at: string
+          timestamp: string
         }[]
       }
       set_gallery_password: {
