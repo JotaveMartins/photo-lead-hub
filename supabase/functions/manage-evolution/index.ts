@@ -41,10 +41,11 @@ Deno.serve(async (req) => {
       if (!id) return null;
       const { data } = await supabase
         .from("whatsapp_instances")
-        .select("id, user_id, name, instance_key")
+        .select("id, user_id, name, instance_key, provider")
         .eq("id", id)
         .maybeSingle();
-      if (!data) return null;
+      // Conexões do WhatsApp oficial (cloud_api) não passam pela Evolution.
+      if (!data || data.provider === "cloud_api") return null;
       if (data.user_id !== user.id && !(await isAdmin())) return null;
       return data as { id: string; user_id: string; name: string; instance_key: string | null };
     };

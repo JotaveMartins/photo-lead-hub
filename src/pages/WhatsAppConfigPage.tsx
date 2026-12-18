@@ -21,6 +21,8 @@ import { toast } from "sonner";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
 import WhatsAppBioLinkCard from "@/components/whatsapp/WhatsAppBioLinkCard";
 import InboxTriggersConfig from "@/components/InboxTriggersConfig";
+import WhatsAppOfficialCard from "@/components/whatsapp/WhatsAppOfficialCard";
+import { WHATSAPP_OFFICIAL_FOR_CLIENTS } from "@/lib/whatsappOfficial";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useInstanceStats } from "@/hooks/useInstanceStats";
 import { format, formatDistanceToNow } from "date-fns";
@@ -41,6 +43,7 @@ type Instance = {
   user_id: string;
   qr_code: string | null;
   qr_code_updated_at: string | null;
+  provider?: string | null;
 };
 
 // Baileys/WhatsApp QR codes rotate roughly every 20-60s. We refresh a bit
@@ -291,6 +294,11 @@ const WhatsAppConfigPage = () => {
     return <div className="flex items-center justify-center min-h-[400px]">Carregando...</div>;
   }
 
+  // Conexões do WhatsApp oficial têm cartão próprio; os cartões abaixo são só da Evolution (QR Code).
+  const cloudInstances = instances.filter((i) => i.provider === "cloud_api");
+  const evolutionInstances = instances.filter((i) => i.provider !== "cloud_api");
+  const showOfficial = isAdmin || WHATSAPP_OFFICIAL_FOR_CLIENTS || cloudInstances.length > 0;
+
   return (
     <div className="space-y-6 max-w-6xl">
       <div className="flex items-start justify-between gap-4">
@@ -350,7 +358,11 @@ const WhatsAppConfigPage = () => {
         </div>
       </div>
 
-      {instances.length === 0 ? (
+      {showOfficial && (
+        <WhatsAppOfficialCard instances={cloudInstances} ownerId={effectiveUserId} onChanged={fetchInstances} />
+      )}
+
+      {evolutionInstances.length === 0 && cloudInstances.length > 0 ? null : evolutionInstances.length === 0 ? (
         <Card className="bg-card border-border">
           <CardContent className="py-12 text-center text-muted-foreground">
             Nenhum canal criado. Clique em "Novo canal" para começar.
@@ -358,7 +370,7 @@ const WhatsAppConfigPage = () => {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {instances.map((inst) => {
+          {evolutionInstances.map((inst) => {
             const qr = inst.status === "connecting" ? inst.qr_code : null;
             const connected = inst.status === "connected";
             const stat = instanceStats.find((s) => s.instance_id === inst.id);

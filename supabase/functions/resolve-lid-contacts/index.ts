@@ -156,7 +156,7 @@ Deno.serve(async (req) => {
       if (conv.instance_id) {
         if (instCache.has(conv.instance_id)) return instCache.get(conv.instance_id)!;
         const { data } = await supabase
-          .from("whatsapp_instances").select("name, phone_number").eq("id", conv.instance_id).maybeSingle();
+          .from("whatsapp_instances").select("name, phone_number").eq("id", conv.instance_id).eq("provider", "evolution").maybeSingle();
         if (data?.name) {
           const inst = { name: data.name as string, owner: digits(data.phone_number) };
           instCache.set(conv.instance_id, inst);
@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
         }
       }
       const { data: connected } = await supabase
-        .from("whatsapp_instances").select("id, name, phone_number").eq("user_id", conv.user_id).eq("status", "connected");
+        .from("whatsapp_instances").select("id, name, phone_number").eq("user_id", conv.user_id).eq("provider", "evolution").eq("status", "connected");
       if (connected && connected.length === 1) {
         return { name: connected[0].name as string, owner: digits(connected[0].phone_number) };
       }

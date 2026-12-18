@@ -1,0 +1,122 @@
+// WhatsApp oficial (API da Meta) no navegador: Cadastro Incorporado em coexistência.
+// O app id e o id da configuração são públicos (vão no botão da Meta). Token e app secret
+// ficam só no backend (whatsapp-cloud-connect).
+
+export const META_APP_ID = "1579545810416915";
+export const META_GRAPH_VERSION = "v25.0";
+// Preencher com o id da configuração "Cadastro Incorporado do WhatsApp" do Login do Facebook
+// para Empresas assim que a Meta liberar a variação no painel do app.
+export const META_WA_CONFIG_ID = "";
+// Enquanto false, só administradores veem a conexão oficial (fase de teste).
+export const WHATSAPP_OFFICIAL_FOR_CLIENTS = false;
+
+export const isOfficialConfigured = () => META_WA_CONFIG_ID.trim().length > 0;
+
+export type EmbeddedSignupResult = {
+  waba_id: string;
+  phone_number_id: string;
+  business_id: string | null;
+  event: string;
+};
+
+export type EmbeddedSignupEvent =
+  | { kind: "finish"; data: EmbeddedSignupResult }
+  | { kind: "cancel"; step: string | null; error: string | null }
+  | { kind: "ignore" };
+
+// Lê a mensagem que a janela da Meta manda para o CRM (postMessage).
+export function readEmbeddedSignupMessage(origin: string, raw: unknown): EmbeddedSignupEvent {
+  let host = "";
+  try { host = new URL(origin).hostname; } catch { return { kind: "ignore" }; }
+  if (host !== "facebook.com" && !host.endsWith(".facebook.com")) return { kind: "ignore" };
+  type SignupMessage = { type?: string; event?: string; data?: Record<string, string | undefined> };
+  let msg: SignupMessage | null = raw as SignupMessage;
+  if (typeof raw === "string") {
+    try { msg = JSON.parse(raw) as SignupMessage; } catch { return { kind: "ignore" }; }
+  }
+  if (!msg || typeof msg !== "object" || msg.type !== "WA_EMBEDDED_SIGNUP") return { kind: "ignore" };
+  const event = String(msg.event ?? "");
+  const data = msg.data ?? {};
+  if (event.startsWith("FINISH") && data.waba_id) {
+    return {
+      kind: "finish",
+      data: {
+        waba_id: String(data.waba_id),
+        phone_number_id: String(data.phone_number_id ?? ""),
+        business_id: data.business_id ? String(data.business_id) : null,
+        event,
+      },
+    };
+  }
+  if (event === "CANCEL" || event === "ERROR") {
+    return { kind: "cancel", step: data.current_step ?? null, error: data.error_message ?? null };
+  }
+  return { kind: "ignore" };
+}
+
+type FacebookLoginResponse = { authResponse?: { code?: string } | null };
+type FacebookSdk = {
+  init: (options: Record<string, unknown>) => void;
+  login: (callback: (response: FacebookLoginResponse) => void, options: Record<string, unknown>) => void;
+};
+
+declare global {
+  interface Window { FB?: FacebookSdk; fbAsyncInit?: () => void }
+}
+
+let sdkPromise: Promise<void> | null = null;
+
+export function loadFacebookSdk(): Promise<void> {
+  if (window.FB) return Promise.resolve();
+  if (sdkPromise) return sdkPromise;
+  sdkPromise = new Promise<void>((resolve, reject) => {
+    window.fbAsyncInit = () => {
+      window.FB?.init({ appId: META_APP_ID, autoLogAppEvents: true, xfbml: false, version: META_GRAPH_VERSION });
+      resolve();
+    };
+    const script = document.createElement("script");
+    script.src = "https://connect.facebook.net/pt_BR/sdk.js";
+    script.async = true;
+    script.defer = true;
+    script.crossOrigin = "anonymous";
+    script.onerror = () => { sdkPromise = null; reject(new Error("Não foi possível carregar o login da Meta. Verifique bloqueadores de anúncio.")); };
+    document.body.appendChild(script);
+  });
+  return sdkPromise;
+}
+
+// Abre o Cadastro Incorporado e devolve o código + ids da conta escolhida.
+export async function runEmbeddedSignup(): Promise<EmbeddedSignupResult & { code: string }> {
+  if (!isOfficialConfigured()) throw new Error("A conexão oficial ainda não foi liberada pela Meta.");
+  await loadFacebookSdk();
+  return new Promise((resolve, reject) => {
+    let result: EmbeddedSignupResult | null = null;
+    let code: string | null = null;
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      if (!err && !(result && code)) return;
+      settled = true;
+      window.removeEventListener("message", onMessage);
+      if (err) reject(err); else resolve({ ...result!, code: code! });
+    };
+    const onMessage = (ev: MessageEvent) => {
+      const parsed = readEmbeddedSignupMessage(ev.origin, ev.data);
+      if (parsed.kind === "finish") { result = parsed.data; finish(); }
+      else if (parsed.kind === "cancel") finish(new Error(parsed.error || "Conexão cancelada antes de terminar."));
+    };
+    window.addEventListener("message", onMessage);
+    window.FB?.login((response: FacebookLoginResponse) => {
+      code = response?.authResponse?.code ?? null;
+      if (!code) finish(new Error("Conexão cancelada antes de terminar."));
+      else finish();
+    }, {
+      config_id: META_WA_CONFIG_ID,
+      response_type: "code",
+      override_default_response_type: true,
+      extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
+    });
+    // Se a janela fechar sem a mensagem da Meta, desiste depois de um tempo.
+    setTimeout(() => finish(new Error("A Meta não confirmou a conexão. Tente de novo.")), 10 * 60_000);
+  });
+}

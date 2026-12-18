@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
   const prevStates = ((stateRow?.value as any)?.instances ?? {}) as Record<string, InstanceState & { name?: string }>;
 
   const { data: connected, error } = await db.from("whatsapp_instances")
-    .select("id, name, user_id, status").eq("status", "connected");
+    .select("id, name, user_id, status").eq("provider", "evolution").eq("status", "connected");
   if (error) return json({ error: "Falha ao listar conexões" }, 500);
 
   // Ignora contas bloqueadas ou sem acesso ativo ao CRM (ex-clientes, teste vencido).

@@ -5,6 +5,7 @@ import { TextEncoder, TextDecoder } from "node:util";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import * as aiPrompt from "../../supabase/functions/_shared/ai-prompt";
+import * as whatsappCloud from "../../supabase/functions/_shared/whatsapp-cloud";
 
 // Roda os handlers reais de send-whatsapp-message e ai-reply com banco e Evolution falsos.
 // Nada real é chamado nem enviado.
@@ -69,6 +70,7 @@ function loadFunction(name: string, fetchMock: (...args: any[]) => Promise<Respo
       mod.includes("account-access.ts") ? { inactiveCrmResponse: async () => null }
         : mod.includes("caller-auth.ts") ? loadCallerAuth()
         : mod.includes("ai-prompt.ts") ? aiPrompt
+        : mod.includes("whatsapp-cloud.ts") ? whatsappCloud
         : { createClient: () => client },
     Deno: { env: { get: (key: string) => ENV[key] }, serve: (fn: typeof handler) => { handler = fn; } },
     fetch: fetchMock, Request, Response, URL, URLSearchParams, TextEncoder, TextDecoder, JSON,

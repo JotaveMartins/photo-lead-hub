@@ -283,9 +283,17 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        });
      }
 
-     // Find active instance
-     const { data: instanceData } = await supabase.from("whatsapp_instances").select("id").eq("user_id", userId).eq("status", "connected").maybeSingle();
-     const instanceId = instanceData?.id;
+     // Responde pelo mesmo número da conversa (Evolution ou WhatsApp oficial).
+     // Sem conversa, usa a primeira conexão ativa da conta (a conta pode ter mais de uma).
+     let instanceId: string | null = null;
+     if (conv?.instance_id) {
+       const { data: convInstance } = await supabase.from("whatsapp_instances").select("id, user_id").eq("id", conv.instance_id).maybeSingle();
+       if (convInstance?.user_id === userId) instanceId = convInstance.id;
+     }
+     if (!instanceId) {
+       const { data: connectedRows } = await supabase.from("whatsapp_instances").select("id").eq("user_id", userId).eq("status", "connected").order("created_at", { ascending: true }).limit(1);
+       instanceId = connectedRows?.[0]?.id ?? null;
+     }
      if (!instanceId) throw new Error("No WhatsApp instance available");
 
      const sendWhatsapp = (payload: Record<string, unknown>) =>
@@ -302,7 +310,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        const file = aiFiles.find((f: any) => String(f.id).toLowerCase() === fileId);
        if (!file?.file_url) continue;
        const type = mediaTypeFor(file.file_type, file.file_url);
-       // A Evolution aceita URL pública no campo de mídia.
+       // Evolution e WhatsApp oficial aceitam URL pública no campo de mídia.
        const resp = await sendWhatsapp({ type, media_base64: file.file_url, media_filename: file.name });
        if (resp.ok) sentFiles.push({ name: file.name, url: file.file_url, type });
        else console.error(`Falha ao enviar arquivo ${file.id}:`, resp.status);

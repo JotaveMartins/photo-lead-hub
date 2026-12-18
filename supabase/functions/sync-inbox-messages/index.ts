@@ -349,9 +349,16 @@ Deno.serve(async (req) => {
       if (conv.instance_id) {
         const { data } = await supabase
           .from("whatsapp_instances")
-          .select("id, name, user_id")
+          .select("id, name, user_id, provider")
           .eq("id", conv.instance_id)
           .maybeSingle();
+        // WhatsApp oficial não tem busca de histórico pela Evolution: as mensagens chegam pelo webhook da Meta.
+        if (data?.provider === "cloud_api") {
+          return new Response(JSON.stringify({ ok: false, reason: "cloud_api_no_sync" }), {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
         inst = data as any;
       }
       if (!inst) {
@@ -360,6 +367,7 @@ Deno.serve(async (req) => {
           .from("whatsapp_instances")
           .select("id, name, user_id")
           .eq("user_id", conv.user_id)
+          .eq("provider", "evolution")
           .eq("status", "connected");
         if (!connected || connected.length === 0) {
           return new Response(JSON.stringify({ ok: false, reason: "no_connected_instance" }), {
@@ -412,6 +420,7 @@ Deno.serve(async (req) => {
       const { data: instances } = await supabase
         .from("whatsapp_instances")
         .select("id, name, user_id")
+        .eq("provider", "evolution")
         .eq("status", "connected");
 
       const results: any[] = [];

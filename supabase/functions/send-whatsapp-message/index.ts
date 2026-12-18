@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
 import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
+import { GRAPH_BASE, buildCloudMessage, cloudRecipient, friendlyCloudError, splitMediaInput } from "../_shared/whatsapp-cloud.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
  const corsHeaders = {
@@ -37,6 +38,75 @@ import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
     if (!(await canActFor(caller, instance.user_id, supabase))) return json({ error: "Sem permissão para esta instância" }, 403);
     const inactive = await inactiveCrmResponse(supabase, instance.user_id, corsHeaders);
     if (inactive) return inactive;
+
+    // WhatsApp oficial (Cloud API): envia pela Meta com o token guardado só no backend.
+    if (instance.provider === "cloud_api") {
+      const { data: account } = await supabase
+        .from("whatsapp_cloud_accounts")
+        .select("phone_number_id, access_token")
+        .eq("instance_id", instance.id)
+        .maybeSingle();
+      if (!account?.access_token) return json({ error: "Conexão do WhatsApp oficial incompleta. Conecte o número de novo." }, 409);
+
+      let leadWhatsapp: string | null = null;
+      if (lead_id) {
+        const { data: lead } = await supabase.from("leads").select("user_id, whatsapp").eq("id", lead_id).single();
+        if (!lead) return json({ error: "Lead não encontrado" }, 404);
+        if (lead.user_id !== instance.user_id) return json({ error: "Lead não pertence a esta conta" }, 403);
+        leadWhatsapp = lead.whatsapp;
+      }
+      const to = cloudRecipient({ jid, phone: phone_number, leadWhatsapp });
+      if (!to) return json({ error: "Número do contato não encontrado" }, 400);
+
+      const graphHeaders = { Authorization: `Bearer ${account.access_token}` };
+      let link: string | null = null;
+      let mediaId: string | null = null;
+      if (type !== "text") {
+        let media: ReturnType<typeof splitMediaInput> = null;
+        try { media = splitMediaInput(media_base64, media_mime_type); } catch { media = null; }
+        if (!media) return json({ error: "Arquivo da mensagem inválido" }, 400);
+        if (media.kind === "link") {
+          link = media.link;
+        } else {
+          const form = new FormData();
+          form.append("messaging_product", "whatsapp");
+          form.append("type", media.mime);
+          form.append("file", new Blob([media.bytes], { type: media.mime }), media_filename || "arquivo");
+          const up = await fetch(`${GRAPH_BASE}/${account.phone_number_id}/media`, { method: "POST", headers: graphHeaders, body: form });
+          const upJson = await up.json().catch(() => ({}));
+          if (!up.ok || !upJson?.id) return json({ error: friendlyCloudError(upJson) }, 400);
+          mediaId = upJson.id;
+        }
+      }
+
+      let message: Record<string, unknown>;
+      try {
+        message = buildCloudMessage({ to, type, content, link, mediaId, filename: media_filename });
+      } catch (e) {
+        return json({ error: (e as Error).message }, 400);
+      }
+      const resp = await fetch(`${GRAPH_BASE}/${account.phone_number_id}/messages`, {
+        method: "POST",
+        headers: { ...graphHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify(message),
+      });
+      const cloudResult = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        console.error("cloud send error", resp.status, JSON.stringify(cloudResult).slice(0, 300));
+        return json({ error: friendlyCloudError(cloudResult), code: cloudResult?.error?.code ?? null }, 400);
+      }
+      const wamid = cloudResult?.messages?.[0]?.id ?? null;
+
+      if (lead_id) {
+        const { error: msgError } = await supabase.from("messages").insert({
+          lead_id, direction: "outbound", type, content, media_url: link, media_mime_type, media_filename,
+          whatsapp_message_id: wamid, sent_by, status: "sent",
+        });
+        if (msgError) console.error("Error saving outbound message:", msgError);
+      }
+      // Mesmo formato da Evolution (key.id) para o Inbox gravar o id e não duplicar.
+      return json({ success: true, provider: "cloud_api", result: { key: { id: wamid }, messageId: wamid } }, 200);
+    }
 
 
     let remoteJid = "";
