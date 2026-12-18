@@ -53,6 +53,23 @@ Deno.serve(async (req) => {
       return json({ success: true });
     }
 
+    // Diagnóstico (só admin): confere se app id e chave secreta do servidor valem na Meta.
+    // Nunca devolve a chave; só se ela funciona e se tinha espaço sobrando.
+    if (body.action === "check_app") {
+      const { data: isAdmin } = await db.rpc("has_role", { _user_id: caller.userId, _role: "admin" });
+      if (isAdmin !== true) return json({ error: "Só administradores" }, 403);
+      const rawId = Deno.env.get("WHATSAPP_APP_ID") ?? "";
+      const rawSecret = Deno.env.get("WHATSAPP_APP_SECRET") ?? "";
+      const id = rawId.trim();
+      const secret = rawSecret.trim();
+      const r = await fetch(`${GRAPH_BASE}/${encodeURIComponent(id)}?fields=id,name`, { headers: { Authorization: `Bearer ${id}|${secret}` } });
+      const j = await r.json().catch(() => ({}));
+      return json({
+        app_id: id, app_id_had_spaces: rawId !== id, secret_length: secret.length, secret_had_spaces: rawSecret !== secret,
+        meta_ok: r.ok, meta_app_name: j?.name ?? null, meta_error: j?.error?.message ?? null,
+      });
+    }
+
     const { code, waba_id, phone_number_id, business_id } = body;
     const ownerId: string = typeof body.user_id === "string" && body.user_id ? body.user_id : caller.userId;
     if (!(await canActFor(caller, ownerId, db))) return json({ error: "Sem permissão para esta conta" }, 403);
@@ -72,8 +89,8 @@ Deno.serve(async (req) => {
     const reservedError = () => json({ error: "Esta conta do WhatsApp já é usada em outro sistema da Avanzo e não pode ser conectada aqui." }, 409);
     if (idsSent && reserved.includes(waba_id)) return reservedError();
 
-    const appId = Deno.env.get("WHATSAPP_APP_ID");
-    const appSecret = Deno.env.get("WHATSAPP_APP_SECRET");
+    const appId = (Deno.env.get("WHATSAPP_APP_ID") ?? "").trim();
+    const appSecret = (Deno.env.get("WHATSAPP_APP_SECRET") ?? "").trim();
     const verifyToken = Deno.env.get("WHATSAPP_CLOUD_VERIFY_TOKEN");
     if (!appId || !appSecret || !verifyToken) {
       return json({ error: "O WhatsApp oficial ainda não está configurado no servidor." }, 503);

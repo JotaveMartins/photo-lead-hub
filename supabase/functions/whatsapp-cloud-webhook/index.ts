@@ -228,7 +228,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
 
   const rawBody = await req.text();
-  const valid = await isValidMetaSignature(rawBody, req.headers.get("X-Hub-Signature-256"), Deno.env.get("WHATSAPP_APP_SECRET"));
+  const valid = await isValidMetaSignature(rawBody, req.headers.get("X-Hub-Signature-256"), Deno.env.get("WHATSAPP_APP_SECRET")?.trim());
   if (!valid) {
     console.warn("whatsapp-cloud-webhook: assinatura ausente ou inválida, ignorado");
     return new Response(JSON.stringify({ error: "invalid_signature" }), { status: 401, headers: { "Content-Type": "application/json" } });

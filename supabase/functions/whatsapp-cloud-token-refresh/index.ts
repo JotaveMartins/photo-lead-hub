@@ -16,8 +16,8 @@ Deno.serve(async (req) => {
   const denied = authenticateCronRequest(req);
   if (denied) return denied;
 
-  const appId = Deno.env.get("WHATSAPP_APP_ID");
-  const appSecret = Deno.env.get("WHATSAPP_APP_SECRET");
+  const appId = (Deno.env.get("WHATSAPP_APP_ID") ?? "").trim();
+  const appSecret = (Deno.env.get("WHATSAPP_APP_SECRET") ?? "").trim();
   if (!appId || !appSecret) return json({ error: "WhatsApp oficial não configurado" }, 503);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
