@@ -281,6 +281,13 @@
       "when": 1797606000001,
       "tag": "0039_apply_pending_inbox_message_search_fast",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797609600000,
+      "tag": "0040_inbox_message_search_like",
+      "breakpoints": true
     }
   ]
 }

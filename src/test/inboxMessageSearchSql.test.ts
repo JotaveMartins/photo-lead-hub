@@ -35,6 +35,7 @@ const db = async () => {
   await pg.exec(setup);
   await pg.exec(readFileSync("drizzle/migrations/0036_inbox_message_search.sql", "utf8"));
   await pg.exec(readFileSync("drizzle/migrations/0038_inbox_message_search_fast.sql", "utf8"));
+  await pg.exec(readFileSync("drizzle/migrations/0040_inbox_message_search_like.sql", "utf8"));
   const search = async (caller: string | null, owner: string, term: string) => {
     await pg.query("delete from public.session_user_id");
     if (caller) await pg.query("insert into public.session_user_id values ($1)", [caller]);
