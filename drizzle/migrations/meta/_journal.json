@@ -253,6 +253,13 @@
       "when": 1797556834145,
       "tag": "0035_apply_pending_academy_covers_db_robustez",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797602400000,
+      "tag": "0036_inbox_message_search",
+      "breakpoints": true
     }
   ]
 }

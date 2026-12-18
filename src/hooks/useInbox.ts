@@ -339,6 +339,10 @@ export const useConversationNotes = (conversationId?: string) => {
   });
 };
 
+// Erro do PostgREST quando a função de busca ainda não foi instalada no banco.
+const isMissingSearchFunction = (error: { code?: string } | null) =>
+  error?.code === "PGRST202" || error?.code === "42883";
+
 export const useInboxMessageSearch = (term: string) => {
   const effectiveUserId = useEffectiveUserId();
   const trimmed = term.trim();
@@ -346,18 +350,28 @@ export const useInboxMessageSearch = (term: string) => {
     queryKey: ["inbox_message_search", effectiveUserId, trimmed],
     queryFn: async () => {
       if (!effectiveUserId || trimmed.length < 2) return new Map<string, InboxMessageMatch>();
+      // Busca no banco: rápida, ignora acentos e confere o acesso uma vez só.
+      const { data, error } = await (supabase.rpc as any)("search_inbox_messages", {
+        p_user_id: effectiveUserId,
+        p_term: trimmed,
+      });
+      if (!error) return buildInboxMessageMatches((data ?? []) as any[]);
+      if (!isMissingSearchFunction(error)) throw error;
+      // Reserva enquanto a migração da busca não foi aplicada.
       const escaped = trimmed.replace(/[%_\\]/g, (m) => `\\${m}`);
-      const { data, error } = await supabase
+      const fallback = await supabase
         .from("inbox_messages")
         .select("conversation_id, body, timestamp, created_at")
         .eq("user_id", effectiveUserId)
         .ilike("body", `%${escaped}%`)
         .order("created_at", { ascending: false })
         .limit(500);
-      if (error) throw error;
-      return buildInboxMessageMatches(data ?? []);
+      if (fallback.error) throw fallback.error;
+      return buildInboxMessageMatches(fallback.data ?? []);
     },
     enabled: !!effectiveUserId && trimmed.length >= 2,
+    staleTime: 30_000,
+    retry: false,
   });
 };
 

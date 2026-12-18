@@ -2,12 +2,12 @@ import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/r
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { buildInboxMessageMatches } from "@/lib/inboxMessageSearch";
+import { buildInboxMessageMatches, findSearchMatches, normalizeSearchText } from "@/lib/inboxMessageSearch";
 import InboxConversationDate from "@/components/chat/InboxConversationDate";
 import { useInboxMessageSearch } from "@/hooks/useInbox";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("@/hooks/useEffectiveUserId", () => ({ useEffectiveUserId: () => "owner" }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -57,7 +57,20 @@ describe("Inbox search message dates", () => {
     expect(matches.get("other")?.sentAt).toBe(date(25));
   });
 
-  it("loads timestamps and bodies together, scoped to the current account", async () => {
+  it("searches through the database function, scoped to the current account", async () => {
+    mocks.rpc.mockResolvedValue({ data: [message()], error: null });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useInboxMessageSearch("  Olá, vim pelo anúncio "), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mocks.rpc).toHaveBeenCalledWith("search_inbox_messages", { p_user_id: "owner", p_term: "Olá, vim pelo anúncio" });
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(result.current.data?.get("chat")).toEqual({ body: "Olá, vim pelo anúncio", sentAt: date(23) });
+    client.clear();
+  });
+
+  it("falls back to the direct query while the search function is not installed", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "not found" } });
     const query = {
       select: vi.fn(() => query), eq: vi.fn(() => query), ilike: vi.fn(() => query), order: vi.fn(() => query),
       limit: vi.fn().mockResolvedValue({ data: [message()], error: null }),
@@ -65,12 +78,32 @@ describe("Inbox search message dates", () => {
     mocks.from.mockReturnValue(query);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const { result } = renderHook(() => useInboxMessageSearch("Olá, vim pelo anúncio"), { wrapper });
+    const { result } = renderHook(() => useInboxMessageSearch("50%_off"), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(query.select).toHaveBeenCalledWith("conversation_id, body, timestamp, created_at");
     expect(query.eq).toHaveBeenCalledWith("user_id", "owner");
-    expect(query.ilike).toHaveBeenCalledWith("body", "%Olá, vim pelo anúncio%");
-    expect(result.current.data?.get("chat")).toEqual({ body: "Olá, vim pelo anúncio", sentAt: date(23) });
+    expect(query.ilike).toHaveBeenCalledWith("body", "%50\\%\\_off%");
+    expect(result.current.data?.get("chat")).toBeDefined();
     client.clear();
+  });
+
+  it("reports a failed search instead of looking like an empty result", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useInboxMessageSearch("olá"), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(mocks.from).not.toHaveBeenCalled();
+    client.clear();
+  });
+});
+
+describe("Inbox search text matching", () => {
+  it("ignores accents and case, keeping positions of the original text", () => {
+    expect(normalizeSearchText("Olá, VIM pelo Anúncio")).toBe("ola, vim pelo anuncio");
+    const text = "Oi! Olá, vi o anúncio 😀 ola";
+    const matches = findSearchMatches(text, "ola");
+    expect(matches.map(([s, e]) => text.slice(s, e))).toEqual(["Olá", "ola"]);
+    expect(findSearchMatches(text, "ANUNCIO").map(([s, e]) => text.slice(s, e))).toEqual(["anúncio"]);
+    expect(findSearchMatches(text, "  ")).toEqual([]);
   });
 });

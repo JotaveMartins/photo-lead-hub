@@ -9,7 +9,7 @@ import {
 import { MediaBubble } from "@/components/chat/MediaBubble";
 import InboxAnalysisDialog from "@/components/chat/InboxAnalysisDialog";
 import InboxConversationDate from "@/components/chat/InboxConversationDate";
-import type { InboxMessageMatch } from "@/lib/inboxMessageSearch";
+import { findSearchMatches, normalizeSearchText, type InboxMessageMatch } from "@/lib/inboxMessageSearch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -40,6 +40,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useQuickReplies, useCreateQuickReply, useDeleteQuickReply } from "@/hooks/useQuickReplies";
 import { dedupeMessages } from "@/lib/dedupeMessages";
 import { isUnresolvedLid, displayContactNumber, displayContactName } from "@/lib/lidContact";
@@ -76,14 +77,12 @@ const formatMsgDate = (ts: string | null): string => {
 
 const getMatchSnippet = (text: string, term: string, maxLen = 80): string => {
   const t = term.trim();
-  if (!t) return text.length > maxLen ? text.slice(0, maxLen) + "…" : text;
-  const lowerText = text.toLowerCase();
-  const lowerTerm = t.toLowerCase();
-  const idx = lowerText.indexOf(lowerTerm);
-  if (idx === -1) return text.length > maxLen ? text.slice(0, maxLen) + "…" : text;
+  const first = findSearchMatches(text, t)[0];
+  if (!first) return text.length > maxLen ? text.slice(0, maxLen) + "…" : text;
+  const [idx, idxEnd] = first;
   const context = Math.max(0, Math.floor((maxLen - t.length) / 2));
   const start = Math.max(0, idx - context);
-  const end = Math.min(text.length, idx + t.length + context);
+  const end = Math.min(text.length, idxEnd + context);
   let snippet = text.slice(start, end);
   if (start > 0) snippet = "…" + snippet;
   if (end < text.length) snippet = snippet + "…";
@@ -91,23 +90,21 @@ const getMatchSnippet = (text: string, term: string, maxLen = 80): string => {
 };
 
 const HighlightMatch = ({ text, term }: { text: string; term: string }) => {
-  const t = term.trim();
-  if (!t) return <>{text}</>;
-  const safeTerm = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = text.split(new RegExp(`(${safeTerm})`, "gi"));
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.toLowerCase() === t.toLowerCase() ? (
-          <mark key={i} className="bg-primary/30 text-primary rounded-sm px-0.5">
-            {part}
-          </mark>
-        ) : (
-          <span key={i}>{part}</span>
-        )
-      )}
-    </>
-  );
+  const matches = findSearchMatches(text, term);
+  if (matches.length === 0) return <>{text}</>;
+  const parts: JSX.Element[] = [];
+  let last = 0;
+  matches.forEach(([start, end], i) => {
+    if (start > last) parts.push(<span key={`t${i}`}>{text.slice(last, start)}</span>);
+    parts.push(
+      <mark key={`m${i}`} className="bg-primary/30 text-primary rounded-sm px-0.5">
+        {text.slice(start, end)}
+      </mark>,
+    );
+    last = end;
+  });
+  if (last < text.length) parts.push(<span key="end">{text.slice(last)}</span>);
+  return <>{parts}</>;
 };
 
 // ─────────────────────────────────────────────
@@ -219,17 +216,26 @@ const InboxPage = () => {
   const selectedConv = allConversations.find((c) => c.id === selectedConversationId) ?? null;
   const activeInstance = instances.find((i) => i.status === "connected");
 
-  const { data: messageMatchMap = new Map<string, InboxMessageMatch>(), isFetching: searchingMessages } =
-    useInboxMessageSearch(searchTerm);
+  // Espera a pessoa parar de digitar para buscar nas mensagens (uma busca por termo, não por letra).
+  const debouncedSearchTerm = useDebouncedValue(searchTerm.trim(), 400);
+  const {
+    data: messageMatchMap = new Map<string, InboxMessageMatch>(),
+    isFetching: searchingMessages,
+    isError: messageSearchError,
+    refetch: refetchMessageSearch,
+  } = useInboxMessageSearch(debouncedSearchTerm);
 
-  const hasSearch = searchTerm.trim().length > 0;
+  const trimmedSearch = searchTerm.trim();
+  const hasSearch = trimmedSearch.length > 0;
+  const searchesMessages = trimmedSearch.length >= 2;
+  const messageSearchPending = searchesMessages && (debouncedSearchTerm !== trimmedSearch || searchingMessages);
   const filteredConversations = allConversations.filter((c) => {
     if (!hasSearch) return activeStatus === "closed" ? c.status === "closed" : c.status !== "closed";
-    const q = searchTerm.toLowerCase();
+    const q = normalizeSearchText(trimmedSearch);
     return (
-      (c.contact_name?.toLowerCase().includes(q) || false) ||
-      c.contact_number.includes(q) ||
-      messageMatchMap.has(c.id)
+      normalizeSearchText(c.contact_name ?? "").includes(q) ||
+      c.contact_number.includes(trimmedSearch) ||
+      (debouncedSearchTerm === trimmedSearch && messageMatchMap.has(c.id))
     );
   });
 
@@ -460,7 +466,33 @@ const InboxPage = () => {
           className="bg-muted/50 border-border h-9 text-sm"
           value={searchTerm}
           onValueChange={setSearchTerm}
+          aria-label="Buscar por nome, número ou mensagem"
         />
+        {hasSearch && (
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-live="polite">
+            {!searchesMessages ? (
+              <span>Digite pelo menos 2 letras para buscar também nas mensagens.</span>
+            ) : messageSearchPending ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Buscando nas mensagens...</span>
+              </>
+            ) : messageSearchError ? (
+              <>
+                <span className="text-destructive">Não foi possível buscar nas mensagens.</span>
+                <button type="button" className="underline hover:text-foreground" onClick={() => refetchMessageSearch()}>
+                  Tentar de novo
+                </button>
+              </>
+            ) : (
+              <span>
+                {filteredConversations.length === 1
+                  ? "1 conversa encontrada"
+                  : `${filteredConversations.length} conversas encontradas`}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Atendimento analysis uses the current account, independently of the list filter. */}
@@ -502,7 +534,11 @@ const InboxPage = () => {
           ) : filteredConversations.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               {hasSearch
-                ? "Nenhuma conversa encontrada na busca."
+                ? messageSearchPending
+                  ? "Buscando nas mensagens..."
+                  : messageSearchError
+                    ? "Não foi possível buscar nas mensagens. Tente de novo."
+                    : "Nenhuma conversa encontrada na busca."
                 : activeStatus === "closed" ? "Nenhuma conversa encerrada." : "Nenhuma conversa em atendimento."}
             </div>
           ) : (
