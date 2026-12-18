@@ -11,9 +11,13 @@
 //   os outros recebem 200 e são ignorados.
 // - A mensagem é salva antes de baixar mídia; o download roda em segundo plano.
 // - Histórico (history) e contatos (smb_app_state_sync) NÃO são importados aqui.
+// - IA conversacional: só para contas de administrador (fase de teste), com a IA ligada em
+//   ai_config, em conversas individuais. Com frase gatilho, só começa quando o cliente manda a
+//   frase. Mensagem enviada pelo celular (eco do app) pausa a IA na conversa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { GRAPH_BASE, isValidMetaSignature, parseCloudWebhook } from "../_shared/whatsapp-cloud.ts";
 import { mediaLimitBytes, overLimitBody } from "../_shared/media-limits.ts";
+import { decideAiStart } from "../_shared/ai-conversation.ts";
 
 const MEDIA_DOWNLOAD_TIMEOUT_MS = 20_000;
 const MIME_TO_EXT: Record<string, string> = {
@@ -150,7 +154,13 @@ async function saveMessage(db: any, account: any, msg: any, receivedAt: string) 
     throw msgErr;
   }
   if (msg.mediaId && saved?.id) runInBackground(storeCloudMedia(db, account, msg, saved.id));
-  if (outbound) return;
+  if (outbound) {
+    // Alguém da equipe respondeu pelo celular: a IA para nesta conversa.
+    if (conversation.ai_enabled === true) {
+      await db.from("inbox_conversations").update({ ai_enabled: false }).eq("id", conversation.id);
+    }
+    return;
+  }
 
   await db.from("whatsapp_cloud_accounts").update({ last_inbound_at: receivedAt }).eq("instance_id", instanceId);
 
@@ -181,16 +191,25 @@ async function saveMessage(db: any, account: any, msg: any, receivedAt: string) 
     }
   }
 
-  // 4. IA conversacional: segue a mesma chave do evolution-webhook (desligada desde a Sprint 02).
-  // Quando for religada, o ai-reply já responde pelo número desta conversa (instance_id).
-  const AI_CONVERSATIONAL_ENABLED = false;
-  if (AI_CONVERSATIONAL_ENABLED && conversation.status === "pending_ai") {
+  // 4. IA conversacional (OpenAI). Fase de teste: só contas de administrador.
+  const { data: aiCfg } = await db.from("ai_config")
+    .select("is_active, ai_trigger_enabled, ai_trigger_keywords").eq("user_id", userId).maybeSingle();
+  if (!aiCfg?.is_active) return;
+  const { data: ownerIsAdmin } = await db.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (ownerIsAdmin !== true) return;
+  const decision = decideAiStart(aiCfg, conversation, msg.body);
+  console.log(`IA conv ${conversation.id}: ${decision.reason}`);
+  if (!decision.reply) return;
+  if (decision.enable) {
+    await db.from("inbox_conversations").update({ ai_enabled: true }).eq("id", conversation.id);
+  }
+  runInBackground(
     fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ai-reply`, {
       method: "POST",
       headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
       body: JSON.stringify({ conversation_id: conversation.id }),
-    }).catch((err) => console.error("ai-reply trigger error", err));
-  }
+    }).catch((err) => console.error("ai-reply trigger error", err)),
+  );
 }
 
 Deno.serve(async (req) => {

@@ -23,6 +23,8 @@ export type BusinessContextInput = {
   businessName?: string | null;
   segment?: string | null;
   catalog?: CatalogItem[];
+  // false: os itens e valores vêm só do texto "Informações sobre o negócio" da IA.
+  useCatalog?: boolean;
   files?: AiFileRef[];
   contactName?: string | null;
   today: Date;
@@ -85,7 +87,9 @@ export function buildBusinessContext(input: BusinessContextInput): string {
 
   const catalog = (input.catalog || []).filter((i) => oneLine(i.nome));
   lines.push("");
-  if (catalog.length) {
+  if (input.useCatalog === false) {
+    lines.push("Catálogo: use somente os itens e valores escritos em \"Informações sobre o negócio\". Se um valor não estiver lá, não informe; diga que a equipe envia a proposta.");
+  } else if (catalog.length) {
     lines.push("Catálogo (use somente estes itens e valores):");
     for (const item of catalog.slice(0, 60)) lines.push(formatCatalogItem(item));
   } else {

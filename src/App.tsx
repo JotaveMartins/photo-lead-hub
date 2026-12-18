@@ -39,6 +39,7 @@ const AgendaPage = lazy(() => import("./pages/AgendaPage"));
 const EquipamentosPage = lazy(() => import("./pages/EquipamentosPage"));
 const AnunciosPage = lazy(() => import("./pages/AnunciosPage"));
 const InboxPage = lazy(() => import("./pages/InboxPage"));
+const IAPage = lazy(() => import("./pages/IAPage"));
 const ContratosPage = lazy(() => import("./pages/ContratosPage"));
 const InicioPage = lazy(() => import("./pages/InicioPage"));
 const EntregasPage = lazy(() => import("./pages/EntregasPage"));
@@ -179,7 +180,6 @@ const AppRoutes = () => {
         <Route path="/galerias/:id" element={<GaleriaDetailPage />} />
         <Route path="/equipe" element={<Navigate to="/agenda?tab=equipe" replace />} />
         <Route path="/inbox" element={<InboxPage />} />
-        <Route path="/ia" element={<Navigate to="/inbox" replace />} />
         <Route path="/whatsapp" element={<WhatsAppConfigPage />} />
         <Route path="/integracoes" element={<IntegracoesPage />} />
         <Route path="/contratos" element={<ContratosPage />} />
@@ -190,6 +190,7 @@ const AppRoutes = () => {
 
       <Route element={<AdminProtectedLayout />}>
         <Route path="/anuncios" element={<AnunciosPage />} />
+        <Route path="/ia" element={<IAPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/admin/clientes/:userId" element={<AdminClientEntryPage />} />
       </Route>

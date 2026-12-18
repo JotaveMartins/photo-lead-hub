@@ -1,6 +1,7 @@
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
 import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
 import { buildBusinessContext, mediaTypeFor, requestedFileIds, stripInternalCommands } from "../_shared/ai-prompt.ts";
+import { buildOpenAiBody, isGroupConversation, OPENAI_CHAT_URL, resolveOpenAiKey } from "../_shared/ai-conversation.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
  const corsHeaders = {
@@ -88,8 +89,9 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        const { data } = await supabase.from("inbox_conversations").select("*").eq("id", conversation_id).single();
        if (!data) throw new Error("Conversation not found");
        conv = data;
-       if (conv.status !== "pending_ai") {
-         return new Response(JSON.stringify({ skipped: "not pending_ai" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+       // Só conversas individuais com a IA ligada (frase gatilho ou religada pela equipe).
+       if (conv.ai_enabled !== true || isGroupConversation(conv)) {
+         return new Response(JSON.stringify({ skipped: "ai_not_enabled_for_conversation" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
        }
        userId = conv.user_id;
        phoneNumber = conv.contact_number;
@@ -108,9 +110,14 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
     if (inactive) return inactive;
      const { data: aiConfig } = await supabase.from("ai_config").select("*").eq("user_id", userId).maybeSingle();
      if (!aiConfig) throw new Error("AI config not found");
-     // Skip if AI is globally disabled and not manually enabled for this conversation
-     if (!aiConfig.is_active && !conv?.ai_enabled) {
+     // A chave "IA ligada" da conta desliga tudo na hora.
+     if (!aiConfig.is_active) {
        return new Response(JSON.stringify({ skipped: "ai_not_active" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+     }
+     // Fase de teste: a IA (com a chave OpenAI da Avanzo) só atende contas de administrador.
+     const { data: ownerIsAdmin } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
+     if (ownerIsAdmin !== true) {
+       return new Response(JSON.stringify({ skipped: "ai_not_released_for_account" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
      }
 
      // Buffer / debounce: wait N seconds so rapid-fire messages are batched into one reply.
@@ -143,10 +150,10 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
          return new Response(JSON.stringify({ skipped: "superseded_by_newer_message" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
        }
 
-       // If a human assumed the conversation during the wait, don't reply
-       const { data: freshConv } = await supabase.from("inbox_conversations").select("status").eq("id", conv.id).single();
-       if (freshConv && freshConv.status !== "pending_ai") {
-         return new Response(JSON.stringify({ skipped: "not_pending_ai_after_buffer" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+       // Se alguém da equipe assumiu a conversa durante a espera, não responde.
+       const { data: freshConv } = await supabase.from("inbox_conversations").select("ai_enabled").eq("id", conv.id).single();
+       if (freshConv && freshConv.ai_enabled !== true) {
+         return new Response(JSON.stringify({ skipped: "ai_paused_after_buffer" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
        }
      }
 
@@ -159,7 +166,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
          let text = m.body || "";
          // Transcribe inbound voice messages so the AI understands them
          if (m.type === "audio" && m.media_url && !text && m.direction === "inbound") {
-           const transcript = await transcribeAudio(m.media_url, aiConfig.provider || "lovable", aiConfig.api_key);
+           const transcript = await transcribeAudio(m.media_url, aiConfig.provider || "openai", aiConfig.api_key);
            if (transcript) {
              text = transcript;
              // Cache the transcription so we don't transcribe the same audio again
@@ -188,44 +195,37 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        businessName: profileRow?.nome,
        segment: profileRow?.segmento,
        catalog: Array.isArray(catalogRows) ? catalogRows : [],
+       useCatalog: aiConfig.use_catalog !== false,
        files: aiFiles,
        contactName: conv?.contact_name,
        today: new Date(),
      });
 
-     // Call AI - support Lovable AI Gateway as default fallback
-     let aiResponse = "";
-     const provider = aiConfig.provider || "lovable";
-     let url = "";
-     let apiKey = aiConfig.api_key;
-     let model = aiConfig.model;
-
-     if (provider === "lovable" || !apiKey) {
-       url = "https://ai.gateway.lovable.dev/v1/chat/completions";
-       apiKey = Deno.env.get("LOVABLE_API_KEY")!;
-       if (!model || model.startsWith("gpt-")) model = "google/gemini-2.5-flash";
-     } else if (provider === "openai") {
-       url = "https://api.openai.com/v1/chat/completions";
-     } else if (provider === "groq") {
-       url = "https://api.groq.com/openai/v1/chat/completions";
-     } else {
-       url = "https://ai.gateway.lovable.dev/v1/chat/completions";
-       apiKey = Deno.env.get("LOVABLE_API_KEY")!;
-     }
-
-     const response = await fetch(url, {
+     // Chama a OpenAI. Nunca usa o gateway da Lovable (não gasta créditos da Lovable).
+     const apiKey = resolveOpenAiKey(aiConfig, Deno.env.get("OPENAI_API_KEY"));
+     if (!apiKey) throw new Error("OPENAI_API_KEY não configurada");
+     const systemPrompt = [
+       aiConfig.system_prompt || "",
+       aiConfig.knowledge_base ? `\n\n---\nInformações sobre o negócio:\n${aiConfig.knowledge_base}` : "",
+       businessContext,
+     ].join("");
+     const response = await fetch(OPENAI_CHAT_URL, {
        method: "POST",
        headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-       body: JSON.stringify({
-         model,
-         messages: [{ role: "system", content: [aiConfig.system_prompt || "", aiConfig.knowledge_base ? `\n\n---\nInformações sobre o negócio:\n${aiConfig.knowledge_base}` : "", businessContext].join("") }, ...chatHistory],
+       body: JSON.stringify(buildOpenAiBody({
+         model: aiConfig.model,
+         messages: [{ role: "system", content: systemPrompt }, ...chatHistory],
          temperature: aiConfig.temperature,
-         max_tokens: aiConfig.max_tokens
-       })
+         maxTokens: aiConfig.max_tokens,
+       })),
      });
+     let aiResponse = "";
      const result = await response.json();
      aiResponse = result?.choices?.[0]?.message?.content || "";
-     if (!aiResponse) throw new Error("AI returned empty response: " + JSON.stringify(result).slice(0, 300));
+     if (!aiResponse) {
+       console.error("OpenAI sem resposta", response.status, JSON.stringify(result?.error ?? {}).slice(0, 300));
+       throw new Error("A IA não devolveu resposta");
+     }
 
      // --- Internal triagem commands (executed in the CRM, never shown to the customer) ---
      const obsMatch = aiResponse.match(/\[CRIAR_OBSERVACAO_LEAD\]([\s\S]*?)\[\/CRIAR_OBSERVACAO_LEAD\]/i);

@@ -4,8 +4,10 @@ import { ListSkeleton, ColumnsSkeleton } from "@/components/ui/list-skeleton";
 import {
   Inbox as InboxIcon, Send, UserPlus, User, MessageSquare,
   Play, ChevronLeft, StickyNote, Zap, X, Plus, Trash2, Check, ExternalLink,
-  MoreVertical, ChevronDown, Paperclip, Loader2, Film, Mic, FileText, Image as ImageIcon, RefreshCw,
+  MoreVertical, ChevronDown, Paperclip, Loader2, Film, Mic, FileText, Image as ImageIcon, RefreshCw, Bot,
 } from "lucide-react";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { MediaBubble } from "@/components/chat/MediaBubble";
 import InboxAnalysisDialog from "@/components/chat/InboxAnalysisDialog";
 import InboxConversationDate from "@/components/chat/InboxConversationDate";
@@ -208,6 +210,17 @@ const InboxPage = () => {
   );
   const { data: instances = [] } = useWhatsAppInstances();
   const updateConv = useUpdateConversation();
+  const { isAdmin } = useUserRole();
+  const { isImpersonating } = useImpersonation();
+  // IA de atendimento em teste: só o admin, na própria conta, vê o botão de ligar/pausar.
+  const showAiToggle = isAdmin && !isImpersonating;
+
+  const handleToggleAi = async () => {
+    if (!selectedConv) return;
+    const next = selectedConv.ai_enabled !== true;
+    await updateConv.mutateAsync({ id: selectedConv.id, ai_enabled: next });
+    toast.success(next ? "IA ligada nesta conversa." : "IA pausada nesta conversa.");
+  };
   const sendMessage = useSendInboxMessage();
   const markRead = useMarkConversationRead();
   const createLead = useCreateLead();
@@ -666,6 +679,19 @@ const InboxPage = () => {
                 </Button>
               )}
 
+              {showAiToggle && !selectedConv.is_group && (
+                <Button
+                  variant={selectedConv.ai_enabled === true ? "default" : "outline"}
+                  size="sm"
+                  onClick={handleToggleAi}
+                  disabled={updateConv.isPending}
+                  className="h-9 text-xs hidden sm:flex"
+                  title={selectedConv.ai_enabled === true ? "Pausar a IA nesta conversa" : "Ligar a IA nesta conversa"}
+                >
+                  <Bot className="w-3.5 h-3.5 mr-1" />
+                  {selectedConv.ai_enabled === true ? "IA ligada" : "Ligar IA"}
+                </Button>
+              )}
               {selectedConv.status !== "closed" && (
                 <Button variant="outline" size="sm" onClick={handleClose} className="h-9 text-xs hidden sm:flex">
                     Encerrar

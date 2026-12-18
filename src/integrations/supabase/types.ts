@@ -167,6 +167,7 @@ export type Database = {
           system_prompt: string | null
           temperature: number | null
           updated_at: string | null
+          use_catalog: boolean
           user_id: string | null
         }
         ComputedFields: never
@@ -186,6 +187,7 @@ export type Database = {
           system_prompt?: string | null
           temperature?: number | null
           updated_at?: string | null
+          use_catalog?: boolean
           user_id?: string | null
         }
         Update: {
@@ -204,6 +206,7 @@ export type Database = {
           system_prompt?: string | null
           temperature?: number | null
           updated_at?: string | null
+          use_catalog?: boolean
           user_id?: string | null
         }
         Relationships: []

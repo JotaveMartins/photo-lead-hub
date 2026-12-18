@@ -6,6 +6,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import * as aiPrompt from "../../supabase/functions/_shared/ai-prompt";
 import * as whatsappCloud from "../../supabase/functions/_shared/whatsapp-cloud";
+import * as aiConversation from "../../supabase/functions/_shared/ai-conversation";
 
 // Roda os handlers reais de send-whatsapp-message e ai-reply com banco e Evolution falsos.
 // Nada real é chamado nem enviado.
@@ -71,6 +72,7 @@ function loadFunction(name: string, fetchMock: (...args: any[]) => Promise<Respo
         : mod.includes("caller-auth.ts") ? loadCallerAuth()
         : mod.includes("ai-prompt.ts") ? aiPrompt
         : mod.includes("whatsapp-cloud.ts") ? whatsappCloud
+        : mod.includes("ai-conversation.ts") ? aiConversation
         : { createClient: () => client },
     Deno: { env: { get: (key: string) => ENV[key] }, serve: (fn: typeof handler) => { handler = fn; } },
     fetch: fetchMock, Request, Response, URL, URLSearchParams, TextEncoder, TextDecoder, JSON,
@@ -130,8 +132,8 @@ describe("ai-reply exige chamador autorizado", () => {
 
   it("deixa o backend passar da autenticação", async () => {
     const res = await loadFunction("ai-reply", vi.fn())(req(SERVICE_KEY));
-    // A conversa falsa não está em pending_ai, então a função para logo depois de autenticar.
+    // A conversa falsa não tem a IA ligada, então a função para logo depois de autenticar.
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ skipped: "not pending_ai" });
+    expect(await res.json()).toEqual({ skipped: "ai_not_enabled_for_conversation" });
   });
 });

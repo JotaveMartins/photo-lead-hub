@@ -74,7 +74,7 @@ export const useUpdateConversation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, ...updates }: { id: string; status?: InboxStatus; lead_id?: string | null; assigned_to?: string | null }) => {
+    mutationFn: async ({ id, ...updates }: { id: string; status?: InboxStatus; lead_id?: string | null; assigned_to?: string | null; ai_enabled?: boolean | null }) => {
       const { data, error } = await supabase
         .from("inbox_conversations")
         .update(updates)

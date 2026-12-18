@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
 import {
   Bot, Save, FileUp, Copy, Trash2, Info, Loader2,
-  Eye, EyeOff, Zap, MessageSquare, CheckCircle2, ChevronDown, HelpCircle, RotateCcw, X, Plus,
+  Zap, MessageSquare, CheckCircle2, ChevronDown, HelpCircle, RotateCcw, X, Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -20,6 +19,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
+import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { useAiStats } from "@/hooks/useAiStats";
 import InboxTriggersConfig from "@/components/InboxTriggersConfig";
 import { DEFAULT_AI_PROMPT } from "@/lib/aiDefaultPrompt";
@@ -37,6 +37,7 @@ interface AiConfig {
   ai_trigger_enabled: boolean;
   ai_trigger_keywords: string[];
   ai_buffer_seconds: number;
+  use_catalog: boolean;
   user_id?: string;
 }
 
@@ -57,34 +58,20 @@ interface AiFile {
   file_url: string;
   file_type: string;
   file_size_bytes: number | null;
+  description: string | null;
   created_at: string | null;
 }
 
 const DEFAULT_PROMPT = DEFAULT_AI_PROMPT;
 
-const PROVIDER_MODELS: Record<string, { label: string; value: string }[]> = {
-  openai: [
-    { label: "GPT-4o (recomendado)", value: "gpt-4o" },
-    { label: "GPT-4o mini", value: "gpt-4o-mini" },
-    { label: "GPT-4 Turbo", value: "gpt-4-turbo" },
-    { label: "GPT-3.5 Turbo", value: "gpt-3.5-turbo" },
-  ],
-  anthropic: [
-    { label: "Claude Sonnet 4.6 (recomendado)", value: "claude-sonnet-4-6" },
-    { label: "Claude Opus 4.7", value: "claude-opus-4-7" },
-    { label: "Claude Haiku 4.5", value: "claude-haiku-4-5-20251001" },
-  ],
-  gemini: [
-    { label: "Gemini 2.0 Flash (recomendado)", value: "gemini-2.0-flash" },
-    { label: "Gemini 1.5 Pro", value: "gemini-1.5-pro" },
-    { label: "Gemini 1.5 Flash", value: "gemini-1.5-flash" },
-  ],
-  groq: [
-    { label: "llama-3.3-70b (recomendado)", value: "llama-3.3-70b-versatile" },
-    { label: "mixtral-8x7b", value: "mixtral-8x7b-32768" },
-    { label: "llama-3.1-8b-instant", value: "llama-3.1-8b-instant" },
-  ],
-};
+// A IA sempre usa a OpenAI com a chave da Avanzo guardada no servidor (nunca créditos da Lovable).
+const AI_MODELS: { label: string; value: string; hint: string }[] = [
+  { label: "GPT-6.2 Sol (recomendado)", value: "gpt-6.2-sol", hint: "Melhor equilíbrio entre qualidade e custo." },
+  { label: "GPT-6.1 Terra", value: "gpt-6.1-terra", hint: "Metade do custo do Sol, um pouco menos caprichado." },
+  { label: "GPT-6 Luna", value: "gpt-6-luna", hint: "O mais barato. Bom para respostas simples." },
+  { label: "GPT-6.3 Astra", value: "gpt-6.3-astra", hint: "O mais caprichado e o mais caro (4x o Sol)." },
+];
+const DEFAULT_MODEL = AI_MODELS[0].value;
 
 const formatFileSize = (bytes: number | null): string => {
   if (!bytes) return "—";
@@ -95,27 +82,27 @@ const formatFileSize = (bytes: number | null): string => {
 
 const IAPage = () => {
   const effectiveUserId = useEffectiveUserId();
+  const { isImpersonating } = useImpersonation();
   const { data: stats } = useAiStats();
 
   const [config, setConfig] = useState<AiConfig>({
     provider: "openai",
-    model: "gpt-4o",
+    model: DEFAULT_MODEL,
     api_key: "",
     temperature: 0.7,
     max_tokens: 1000,
     system_prompt: DEFAULT_PROMPT,
     knowledge_base: "",
-    is_active: true,
-    ai_trigger_enabled: false,
+    is_active: false,
+    ai_trigger_enabled: true,
     ai_trigger_keywords: [],
-    ai_buffer_seconds: 0,
+    ai_buffer_seconds: 10,
+    use_catalog: true,
   });
   const [keywordInput, setKeywordInput] = useState("");
   const [files, setFiles] = useState<AiFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [showKey, setShowKey] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [triagemDialogOpen, setTriagemDialogOpen] = useState(false);
   const [triagemCount, setTriagemCount] = useState(0);
@@ -135,9 +122,10 @@ const IAPage = () => {
         .maybeSingle();
       if (cfg) setConfig({
         ...(cfg as unknown as AiConfig),
-        ai_trigger_enabled: (cfg as any).ai_trigger_enabled ?? false,
-        ai_trigger_keywords: (cfg as any).ai_trigger_keywords ?? [],
-        ai_buffer_seconds: (cfg as any).ai_buffer_seconds ?? 0,
+        ai_trigger_enabled: cfg.ai_trigger_enabled ?? false,
+        ai_trigger_keywords: cfg.ai_trigger_keywords ?? [],
+        ai_buffer_seconds: cfg.ai_buffer_seconds ?? 0,
+        use_catalog: cfg.use_catalog ?? true,
       });
 
       const { data: fls } = await supabase
@@ -151,11 +139,6 @@ const IAPage = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleProviderChange = (provider: string) => {
-    const firstModel = PROVIDER_MODELS[provider]?.[0]?.value || "";
-    setConfig((c) => ({ ...c, provider, model: firstModel }));
   };
 
   const addKeyword = () => {
@@ -175,7 +158,8 @@ const IAPage = () => {
     if (!effectiveUserId) return;
     setSaving(true);
     try {
-      const configToSave: Record<string, unknown> = { ...config, user_id: effectiveUserId };
+      // Sempre OpenAI; a chave fica no servidor (OPENAI_API_KEY), nunca no navegador.
+      const configToSave: Record<string, unknown> = { ...config, provider: "openai", api_key: config.api_key ?? "", user_id: effectiveUserId };
       if (configToSave.id && !String(configToSave.id).includes("-")) {
         delete configToSave.id;
       }
@@ -247,26 +231,6 @@ const IAPage = () => {
     }
   };
 
-  const handleTestConnection = async () => {
-    if (!config.api_key.trim()) {
-      toast.error("Informe a API Key antes de testar.");
-      return;
-    }
-    setTesting(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("test-ai-connection", {
-        body: { provider: config.provider, api_key: config.api_key, model: config.model },
-      });
-      if (error) throw error;
-      if (data?.ok) toast.success("Conexão bem-sucedida! API Key válida.");
-      else toast.error("Falha na conexão: " + (data?.error || "Chave inválida"));
-    } catch {
-      toast.error("Erro ao testar conexão.");
-    } finally {
-      setTesting(false);
-    }
-  };
-
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !effectiveUserId) return;
@@ -307,6 +271,17 @@ const IAPage = () => {
     e.target.value = "";
   };
 
+  const handleSaveFileDescription = async (f: AiFile, value: string) => {
+    const description = value.trim() || null;
+    if ((f.description ?? null) === description) return;
+    const { error } = await supabase.from("ai_files").update({ description }).eq("id", f.id);
+    if (error) toast.error("Erro ao salvar a descrição: " + error.message);
+    else {
+      toast.success("Descrição salva.");
+      setFiles((list) => list.map((x) => (x.id === f.id ? { ...x, description } : x)));
+    }
+  };
+
   const handleDeleteFile = async (f: AiFile) => {
     const pathFromUrl = new URL(f.file_url).pathname.split("/ai-files/").pop();
     if (pathFromUrl) {
@@ -317,8 +292,18 @@ const IAPage = () => {
   };
 
   const promptLength = config.system_prompt?.length || 0;
-  const modelOptions = PROVIDER_MODELS[config.provider] || [];
-  const selectedModelLabel = modelOptions.find((m) => m.value === config.model)?.label || config.model;
+  const selectedModel = AI_MODELS.find((m) => m.value === config.model);
+  const selectedModelLabel = selectedModel?.label || config.model;
+
+  if (isImpersonating) {
+    return (
+      <div className="max-w-xl mx-auto mt-10 rounded-xl border border-border bg-card p-6 text-center space-y-2">
+        <Bot className="w-8 h-8 text-primary mx-auto" />
+        <p className="font-medium">A IA de atendimento está em teste só na conta do administrador.</p>
+        <p className="text-sm text-muted-foreground">Saia do modo cliente para configurar.</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -336,7 +321,7 @@ const IAPage = () => {
           <Bot className="w-8 h-8 text-primary" />
           Inteligência Artificial
         </h1>
-        <p className="text-muted-foreground mt-1">Configure o cérebro do seu atendimento automático.</p>
+        <p className="text-muted-foreground mt-1">Atendimento automático no WhatsApp oficial para quem vem do anúncio.</p>
       </div>
 
       {/* Stats */}
@@ -361,150 +346,68 @@ const IAPage = () => {
         {/* Provider config */}
         <Card className="bg-card border-border">
           <CardHeader>
-            <CardTitle className="text-lg">Configurações do Provedor</CardTitle>
-            <CardDescription>Escolha o motor da sua IA.</CardDescription>
+            <CardTitle className="text-lg">Funcionamento</CardTitle>
+            <CardDescription>
+              A IA usa a OpenAI com a chave da Avanzo, guardada no servidor. Não usa créditos da Lovable.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center">
-                <Label>Provedor</Label>
-                <HelpTooltip text="Serviço de IA que processará as conversas. Cada provedor tem seus próprios modelos e preços. OpenAI (ChatGPT) e Gemini são ótimas opções para iniciar." />
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <div>
+                <Label className="text-sm">IA ligada nesta conta</Label>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Desligue para parar todas as respostas automáticas na hora.
+                </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {["openai", "anthropic", "gemini", "groq"].map((p) => (
-                  <Button
-                    key={p}
-                    variant={config.provider === p ? "default" : "outline"}
-                    onClick={() => handleProviderChange(p)}
-                    className="capitalize"
-                    size="sm"
-                  >
-                    {p}
-                  </Button>
-                ))}
-              </div>
+              <Switch
+                checked={config.is_active}
+                onCheckedChange={(v) => setConfig((c) => ({ ...c, is_active: v }))}
+              />
             </div>
 
             {/* Model dropdown */}
             <div className="space-y-2">
               <div className="flex items-center">
-                <Label>Modelo</Label>
-                <HelpTooltip text="Versão específica do motor de IA. Modelos maiores são mais inteligentes mas custam mais. Para atendimento fotográfico, o modelo recomendado de cada provedor já é suficiente." />
+                <Label>Modelo da OpenAI</Label>
+                <HelpTooltip text="Modelos mais caprichados custam mais por resposta. O GPT-6.2 Sol é o recomendado para atendimento." />
               </div>
-              {modelOptions.length > 0 ? (
-                <div className="relative">
-                  <button
-                    onClick={() => setModelOpen((v) => !v)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-md border border-border bg-background text-sm hover:bg-muted transition-colors"
-                  >
-                    <span className="truncate">{selectedModelLabel}</span>
-                    <ChevronDown className={`w-4 h-4 ml-2 flex-shrink-0 transition-transform ${modelOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {modelOpen && (
-                    <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-card border border-border rounded-md shadow-lg overflow-hidden">
-                      {modelOptions.map((m) => (
-                        <button
-                          key={m.value}
-                          onClick={() => { setConfig((c) => ({ ...c, model: m.value })); setModelOpen(false); }}
-                          className={`w-full text-left px-3 py-2.5 text-sm hover:bg-muted transition-colors ${config.model === m.value ? "text-primary font-medium bg-primary/5" : "text-foreground"}`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                      <div className="border-t border-border">
-                        <button
-                          onClick={() => setModelOpen(false)}
-                          className="w-full text-left px-3 py-2 text-xs text-muted-foreground hover:bg-muted transition-colors"
-                        >
-                          Digitar modelo manualmente:
-                        </button>
-                        <div className="px-3 pb-2">
-                          <Input
-                            value={config.model}
-                            onChange={(e) => setConfig((c) => ({ ...c, model: e.target.value }))}
-                            placeholder="nome-do-modelo"
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <Input
-                  value={config.model}
-                  onChange={(e) => setConfig((c) => ({ ...c, model: e.target.value }))}
-                  placeholder="nome-do-modelo"
-                />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setModelOpen((v) => !v)}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-md border border-border bg-background text-sm hover:bg-muted transition-colors"
+                >
+                  <span className="truncate">{selectedModelLabel}</span>
+                  <ChevronDown className={`w-4 h-4 ml-2 flex-shrink-0 transition-transform ${modelOpen ? "rotate-180" : ""}`} />
+                </button>
+                {modelOpen && (
+                  <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-card border border-border rounded-md shadow-lg overflow-hidden">
+                    {AI_MODELS.map((m) => (
+                      <button
+                        type="button"
+                        key={m.value}
+                        onClick={() => { setConfig((c) => ({ ...c, model: m.value })); setModelOpen(false); }}
+                        className={`w-full text-left px-3 py-2.5 hover:bg-muted transition-colors ${config.model === m.value ? "bg-primary/5" : ""}`}
+                      >
+                        <span className={`block text-sm ${config.model === m.value ? "text-primary font-medium" : "text-foreground"}`}>{m.label}</span>
+                        <span className="block text-[11px] text-muted-foreground">{m.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {!selectedModel && (
+                <p className="text-[11px] text-amber-500">
+                  Modelo antigo salvo ({config.model}). Escolha um da lista e salve.
+                </p>
               )}
             </div>
 
-            {/* API Key */}
-            <div className="space-y-2">
-              <div className="flex items-center">
-                <Label>API Key</Label>
-                <HelpTooltip text="Chave secreta de acesso à API do provedor. Obtenha no site do provedor (ex: platform.openai.com). Nunca compartilhe essa chave com ninguém." />
-              </div>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Input
-                    type={showKey ? "text" : "password"}
-                    value={config.api_key}
-                    onChange={(e) => setConfig((c) => ({ ...c, api_key: e.target.value }))}
-                    placeholder="sk-..."
-                    className="pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  >
-                    {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <Button
-                  variant="outline"
-                  onClick={handleTestConnection}
-                  disabled={testing || !config.api_key}
-                  className="gap-2 shrink-0"
-                >
-                  {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-                  Testar
-                </Button>
-              </div>
-            </div>
-
-            {/* Temperature */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <div className="flex items-center">
-                  <Label>Temperatura: <span className="text-primary font-mono">{config.temperature}</span></Label>
-                  <HelpTooltip text="Controla a criatividade das respostas. Valores baixos (Preciso) geram respostas mais previsíveis e consistentes. Valores altos (Criativo) deixam a IA mais livre, mas pode inventar informações. Para atendimento, use entre 0.3 e 0.7." />
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {config.temperature <= 0.3 ? "Preciso" : config.temperature <= 0.7 ? "Equilibrado" : "Criativo"}
-                </span>
-              </div>
-              <Slider
-                value={[config.temperature]}
-                min={0} max={1} step={0.1}
-                onValueChange={(v) => setConfig((c) => ({ ...c, temperature: v[0] }))}
-              />
-            </div>
-
-            {/* Max tokens */}
-            <div className="space-y-2">
-              <div className="flex items-center">
-                <Label>Máximo de tokens por resposta</Label>
-                <HelpTooltip text="Limita o tamanho das respostas da IA. 1 token ≈ ¾ de uma palavra em português. 1000 tokens = ~750 palavras. Para atendimento via WhatsApp, 500–1500 é o ideal." />
-              </div>
-              <Input
-                type="number"
-                value={config.max_tokens}
-                min={100}
-                max={4000}
-                onChange={(e) => setConfig((c) => ({ ...c, max_tokens: Number(e.target.value) }))}
-              />
+            <div className="rounded-lg bg-muted/40 border border-border p-3 space-y-1.5 text-[12px] text-muted-foreground">
+              <p className="font-medium text-foreground text-xs">Regras fixas</p>
+              <p>Responde só pelo WhatsApp oficial (API da Meta) conectado nesta conta.</p>
+              <p>Grupos são sempre ignorados.</p>
+              <p>Quando alguém da equipe responde a conversa, pelo CRM ou pelo celular, a IA para naquela conversa.</p>
             </div>
 
             {/* Buffer */}
@@ -527,17 +430,6 @@ const IAPage = () => {
               </p>
             </div>
 
-            <div className="flex items-center space-x-2">
-              <Switch
-                checked={config.is_active}
-                onCheckedChange={(v) => setConfig((c) => ({ ...c, is_active: v }))}
-              />
-              <div className="flex items-center">
-                <Label>IA Ativa</Label>
-                <HelpTooltip text="Quando ativado, a IA responde automaticamente às novas mensagens recebidas no inbox. Desative para pausar o atendimento automático sem perder as configurações." />
-              </div>
-            </div>
-
             {/* Keyword trigger — start AI only when a message contains a keyword/phrase */}
             <div className="border-t border-border pt-4 space-y-3">
               <div className="flex items-center space-x-2">
@@ -546,11 +438,16 @@ const IAPage = () => {
                   onCheckedChange={(v) => setConfig((c) => ({ ...c, ai_trigger_enabled: v }))}
                 />
                 <div className="flex items-center">
-                  <Label>Iniciar IA por palavra-chave</Label>
-                  <HelpTooltip text="Quando a IA Ativa estiver desligada, a IA só inicia o atendimento se a mensagem do cliente contiver uma das palavras ou frases abaixo. Útil para acionar a IA apenas em situações específicas." />
+                  <Label>Só começar com a frase gatilho (recomendado)</Label>
+                  <HelpTooltip text="A IA só assume a conversa quando a mensagem do cliente traz uma das frases abaixo, por exemplo a mensagem pronta do anúncio. Assim ela atende só quem veio do tráfego pago. Desligado, ela responde todas as conversas novas." />
                 </div>
               </div>
 
+              {!config.ai_trigger_enabled && (
+                <p className="text-[11px] text-amber-500">
+                  Sem frase gatilho, a IA responde todas as conversas novas deste número.
+                </p>
+              )}
               {config.ai_trigger_enabled && (
                 <div className="space-y-3 pl-1">
                   <p className="text-xs text-muted-foreground">
@@ -561,7 +458,7 @@ const IAPage = () => {
                       value={keywordInput}
                       onChange={(e) => setKeywordInput(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addKeyword(); } }}
-                      placeholder="Ex: orçamento, quero contratar, casamento..."
+                      placeholder="Ex.: Olá! Vi o anúncio e quero um orçamento"
                       className="text-sm"
                     />
                     <Button type="button" onClick={addKeyword} variant="outline" size="icon" className="shrink-0">
@@ -606,7 +503,7 @@ const IAPage = () => {
             <div className="flex items-start gap-2">
               <div className="flex-1">
                 <CardTitle className="text-lg">Banco de Informações</CardTitle>
-                <CardDescription>Informações sobre você e seu estúdio que a IA usará nas conversas.</CardDescription>
+                <CardDescription>O que a IA sabe sobre o negócio: atrações, valores, regiões e regras.</CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -614,16 +511,29 @@ const IAPage = () => {
             {/* Photographer info textarea */}
             <div className="space-y-2">
               <div className="flex items-center">
-                <Label>Sobre o fotógrafo / estúdio</Label>
-                <HelpTooltip text="Descreva aqui quem você é, seu estilo de fotografia, especialidades, localização, diferenciais e qualquer informação que a IA deve conhecer para representar melhor o seu negócio." />
+                <Label>Sobre o negócio</Label>
+                <HelpTooltip text="Descreva as atrações, como funcionam, valores, duração, regiões atendidas, deslocamento, condições de pagamento e diferenciais. A IA só usa o que estiver aqui e no catálogo." />
               </div>
               <Textarea
                 value={config.knowledge_base}
                 onChange={(e) => setConfig((c) => ({ ...c, knowledge_base: e.target.value }))}
-                placeholder={`Ex: Sou o João Silva, fotógrafo de casamentos e ensaios em São Paulo há 10 anos. Meu estilo é fotojornalístico, capturando momentos naturais e emocionantes. Atendo na Grande São Paulo e litoral paulista. Meu diferencial é a entrega em até 30 dias com álbum digital incluso.`}
+                placeholder={`Ex.: Plataforma 360 com operador, 2 h a partir de R$ 1.200; hora adicional R$ 300. Atendemos Recife e região metropolitana sem taxa de deslocamento. Entrada de 30% e restante na semana do evento.`}
                 className="min-h-[140px] text-sm resize-none"
               />
               <p className="text-[11px] text-muted-foreground">{config.knowledge_base?.length || 0} caracteres</p>
+            </div>
+
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+              <div>
+                <Label className="text-sm">Usar o catálogo do CRM</Label>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Desligado, a IA usa só os itens e valores escritos acima. Útil para simular o atendimento de outro negócio.
+                </p>
+              </div>
+              <Switch
+                checked={config.use_catalog}
+                onCheckedChange={(v) => setConfig((c) => ({ ...c, use_catalog: v }))}
+              />
             </div>
 
             <Button onClick={handleSaveConfig} disabled={saving} size="sm" className="bg-gradient-primary gap-2 w-full">
@@ -634,16 +544,16 @@ const IAPage = () => {
             {/* Files section */}
             <div className="border-t border-border pt-4 space-y-3">
               <div className="flex items-center">
-                <p className="text-sm font-medium text-foreground">Arquivos para envio automático</p>
-                <HelpTooltip text="Arquivos que a IA pode enviar para leads durante a conversa (ex: tabela de preços, portfólio). Use o comando [ENVIAR_ARQUIVO: id] no prompt para acionar o envio. Máximo 16 MB por arquivo." />
+                <p className="text-sm font-medium text-foreground">Fotos, vídeos e arquivos da IA</p>
+                <HelpTooltip text="A IA vê a lista de arquivos com a descrição de cada um e envia o certo na hora certa (ex.: foto da plataforma 360 quando o cliente perguntar como funciona). Escreva na descrição o que é e quando enviar. Máximo 16 MB por arquivo." />
               </div>
               <div className="flex items-center gap-2">
-                <Input type="file" onChange={handleUploadFile} className="hidden" id="file-upload" />
+                <Input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf" onChange={handleUploadFile} className="hidden" id="file-upload" />
                 <Label
                   htmlFor="file-upload"
                   className="flex items-center gap-2 px-4 py-2 bg-muted rounded-md cursor-pointer hover:bg-muted/80 transition-colors w-full justify-center border border-dashed border-primary/30 text-sm"
                 >
-                  <FileUp className="w-4 h-4 text-primary" /> Adicionar Arquivo
+                  <FileUp className="w-4 h-4 text-primary" /> Adicionar foto, vídeo ou PDF
                 </Label>
               </div>
               <div className="space-y-2 max-h-[260px] overflow-y-auto">
@@ -656,6 +566,12 @@ const IAPage = () => {
                     <div key={f.id} className="flex items-center justify-between p-3 bg-muted/30 border border-border rounded-lg group">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{f.name}</p>
+                        <Input
+                          defaultValue={f.description ?? ""}
+                          placeholder="O que é e quando enviar (ex.: foto da plataforma 360 montada; enviar ao explicar a atração)"
+                          className="h-7 text-xs mt-1"
+                          onBlur={(e) => handleSaveFileDescription(f, e.target.value)}
+                        />
                         <div className="flex items-center gap-3 mt-0.5">
                           <p className="text-[10px] text-muted-foreground font-mono">ID: {f.id.slice(0, 8)}…</p>
                           <p className="text-[10px] text-muted-foreground">{formatFileSize(f.file_size_bytes)}</p>
@@ -724,8 +640,9 @@ const IAPage = () => {
             <div className="bg-primary/5 border border-primary/10 rounded-lg p-3 flex gap-3 items-start">
               <Info className="w-4 h-4 text-primary mt-0.5 flex-shrink-0" />
               <p className="text-xs text-muted-foreground">
-                Use <strong>[ENVIAR_ARQUIVO: id]</strong> para a IA enviar arquivos automaticamente (copie o ID acima) e{" "}
-                <strong>[TRIAGEM_FEITA]</strong> para mover o lead para a etapa de Triagem no Kanban.
+                A IA já recebe o catálogo, os arquivos com descrição e a data de hoje. Ela usa{" "}
+                <strong>[ENVIAR_ARQUIVO: id]</strong> para enviar um arquivo e{" "}
+                <strong>[MOVER_LEAD_ETAPA: TRIAGEM_FEITA]</strong> para mover o lead para Triagem Feita no Kanban.
               </p>
             </div>
             <Button onClick={handleSaveConfig} disabled={saving} className="bg-gradient-primary gap-2">

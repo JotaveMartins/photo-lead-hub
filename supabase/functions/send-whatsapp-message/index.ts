@@ -97,6 +97,12 @@ import { GRAPH_BASE, buildCloudMessage, cloudRecipient, friendlyCloudError, spli
       }
       const wamid = cloudResult?.messages?.[0]?.id ?? null;
 
+      // Alguém da equipe respondeu pelo CRM: a IA para nesta conversa até ser religada.
+      if (sent_by !== "ai") {
+        await supabase.from("inbox_conversations").update({ ai_enabled: false })
+          .eq("instance_id", instance.id).eq("contact_number", to).eq("ai_enabled", true);
+      }
+
       if (lead_id) {
         const { error: msgError } = await supabase.from("messages").insert({
           lead_id, direction: "outbound", type, content, media_url: link, media_mime_type, media_filename,

@@ -330,6 +330,13 @@
       "when": 1797617000001,
       "tag": "0046_apply_pending_academy_acesso_por_plano",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797617000002,
+      "tag": "0047_ai_config_use_catalog",
+      "breakpoints": true
     }
   ]
 }

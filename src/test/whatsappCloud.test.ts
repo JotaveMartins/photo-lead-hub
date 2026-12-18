@@ -6,6 +6,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import * as cloud from "../../supabase/functions/_shared/whatsapp-cloud";
 import * as mediaLimits from "../../supabase/functions/_shared/media-limits";
+import * as aiConversation from "../../supabase/functions/_shared/ai-conversation";
 import { readEmbeddedSignupMessage } from "@/lib/whatsappOfficial";
 
 const PHONE_ID = "930100206860875";
@@ -150,7 +151,7 @@ function loadCallerAuth() {
 }
 
 type Rows = Record<string, any[]>;
-function fakeDb(rows: Rows) {
+function fakeDb(rows: Rows, admins: string[] = []) {
   const calls: { table: string; op: string; payload?: any }[] = [];
   const from = (table: string) => {
     const filters: [string, unknown][] = [];
@@ -181,7 +182,7 @@ function fakeDb(rows: Rows) {
       from: vi.fn(from),
       storage: { from: () => ({ upload: async () => ({ error: null }), getPublicUrl: () => ({ data: { publicUrl: "https://storage/x" } }) }) },
       auth: { getClaims: async (t: string) => (t === "owner-jwt" ? { data: { claims: { role: "authenticated", sub: "owner" } }, error: null } : { data: null, error: { message: "bad" } }) },
-      rpc: async () => ({ data: false, error: null }),
+      rpc: async (_fn: string, args: { _user_id?: string }) => ({ data: admins.includes(String(args?._user_id)), error: null }),
     },
   };
 }
@@ -193,6 +194,7 @@ function loadFunction(name: string, db: ReturnType<typeof fakeDb>, fetchMock: an
     require: (mod: string) =>
       mod.includes("whatsapp-cloud.ts") ? cloud
         : mod.includes("media-limits.ts") ? mediaLimits
+        : mod.includes("ai-conversation.ts") ? aiConversation
         : mod.includes("caller-auth.ts") ? loadCallerAuth()
         : mod.includes("account-access.ts") ? { inactiveCrmResponse: async () => null }
         : { createClient: () => db.client },
@@ -260,6 +262,66 @@ describe("whatsapp-cloud-webhook", () => {
   });
 });
 
+describe("IA conversacional no WhatsApp oficial", () => {
+  const signed = async (body: unknown) => {
+    const raw = JSON.stringify(body);
+    return new Request("https://example.supabase.co/functions/v1/whatsapp-cloud-webhook", {
+      method: "POST", body: raw,
+      headers: { "Content-Type": "application/json", "X-Hub-Signature-256": `sha256=${await cloud.hmacSha256Hex(SECRET, raw)}` },
+    });
+  };
+  const GATILHO = "Vi o anúncio e quero um orçamento";
+  const rows = (conv: Record<string, unknown> | null, cfg: Record<string, unknown> = {}) => ({
+    whatsapp_cloud_accounts: [{ instance_id: "inst-cloud", user_id: "owner", phone_number_id: PHONE_ID, access_token: "tok" }],
+    inbox_conversations: conv ? [{ id: "conv-1", user_id: "owner", instance_id: "inst-cloud", contact_number: "5581999999999", status: "open", lead_id: "lead-1", ...conv }] : [],
+    inbox_messages: [], leads: [], inbox_triggers: [],
+    ai_config: [{ user_id: "owner", is_active: true, ai_trigger_enabled: true, ai_trigger_keywords: [GATILHO], ...cfg }],
+  });
+  const text = (body: string) => inboundPayload([{ from: "5581999999999", id: `w-${body.length}`, timestamp: "1797600000", type: "text", text: { body } }]);
+  const aiCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
+    (fetchMock.mock.calls as unknown as [string, RequestInit][]).filter((c) => String(c[0]).endsWith("/functions/v1/ai-reply"));
+  const aiUpdates = (db: ReturnType<typeof fakeDb>) => db.calls.filter((c) => c.table === "inbox_conversations" && c.op === "update" && "ai_enabled" in c.payload);
+
+  it("liga a IA e chama o ai-reply quando o cliente manda a frase gatilho", async () => {
+    const db = fakeDb(rows({ ai_enabled: null }), ["owner"]);
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    const fn = loadFunction("whatsapp-cloud-webhook", db, fetchMock, WEBHOOK_ENV);
+    await fn(await signed(text("Olá! vi o anuncio e quero um ORCAMENTO")));
+    expect(aiUpdates(db).map((c) => c.payload)).toEqual([{ ai_enabled: true }]);
+    expect(aiCalls(fetchMock)).toHaveLength(1);
+    expect(JSON.parse(String(aiCalls(fetchMock)[0][1].body))).toEqual({ conversation_id: "conv-1" });
+  });
+
+  it("não responde sem a frase gatilho, com a IA desligada ou em conta que não é de administrador", async () => {
+    for (const [conv, cfg, admins] of [
+      [{ ai_enabled: null }, {}, ["owner"]],
+      [{ ai_enabled: true }, { is_active: false }, ["owner"]],
+      [{ ai_enabled: true }, {}, []],
+    ] as const) {
+      const db = fakeDb(rows(conv, cfg), [...admins]);
+      const fetchMock = vi.fn(async () => new Response("{}"));
+      await loadFunction("whatsapp-cloud-webhook", db, fetchMock, WEBHOOK_ENV)(await signed(text("quanto custa?")));
+      expect(aiCalls(fetchMock)).toHaveLength(0);
+      expect(aiUpdates(db)).toEqual([]);
+    }
+  });
+
+  it("resposta pelo celular pausa a IA na conversa", async () => {
+    const db = fakeDb(rows({ ai_enabled: true }), ["owner"]);
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    const echo = {
+      object: "whatsapp_business_account",
+      entry: [{ changes: [{ field: "smb_message_echoes", value: {
+        metadata: { display_phone_number: "556198741269", phone_number_id: PHONE_ID },
+        message_echoes: [{ from: "556198741269", to: "5581999999999", id: "wamid.eco", timestamp: "2", type: "text", text: { body: "Deixa comigo" } }],
+      } }] }],
+    };
+    await loadFunction("whatsapp-cloud-webhook", db, fetchMock, WEBHOOK_ENV)(await signed(echo));
+    expect(aiUpdates(db).map((c) => c.payload)).toEqual([{ ai_enabled: false }]);
+    expect(aiCalls(fetchMock)).toHaveLength(0);
+  });
+});
+
 describe("send-whatsapp-message pelo WhatsApp oficial", () => {
   const ENV = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY };
   const rows = () => ({
@@ -281,6 +343,16 @@ describe("send-whatsapp-message pelo WhatsApp oficial", () => {
     expect(url).toBe(`${cloud.GRAPH_BASE}/${PHONE_ID}/messages`);
     expect(init.headers.Authorization).toBe("Bearer tok");
     expect(JSON.parse(init.body)).toMatchObject({ to: "5581999999999", text: { body: "oi" } });
+  });
+
+  it("resposta da equipe pelo CRM pausa a IA; resposta da própria IA não", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.ok" }] }), { status: 200 }));
+    const human = fakeDb(rows());
+    await loadFunction("send-whatsapp-message", human, fetchMock, ENV)(req({ phone_number: "5581999999999", sent_by: "human" }));
+    expect(human.calls.filter((c) => c.table === "inbox_conversations").map((c) => c.payload)).toEqual([{ ai_enabled: false }]);
+    const ai = fakeDb(rows());
+    await loadFunction("send-whatsapp-message", ai, fetchMock, ENV)(req({ phone_number: "5581999999999", sent_by: "ai" }));
+    expect(ai.calls.filter((c) => c.table === "inbox_conversations")).toEqual([]);
   });
 
   it("mostra o motivo da Meta quando passou a janela de 24 horas", async () => {

@@ -39,7 +39,6 @@ import { useEvents } from "@/hooks/useEvents";
 import { isToday, isBefore, startOfDay } from "date-fns";
 import { parseLocalDate } from "@/lib/utils";
 import { useInboxTotalUnread } from "@/hooks/useInbox";
-import { usePlanoBasico } from "@/hooks/usePlanoBasico";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { CRM_VERSION } from "@/lib/version";
 import { useBusinessSegment } from "@/hooks/useBusinessSegment";
@@ -111,7 +110,6 @@ const Sidebar = ({
   const { data: allPending = [] } = useAllPendingTasks();
   const { data: events = [] } = useEvents();
   const { data: inboxUnread = 0 } = useInboxTotalUnread();
-  const planoBasico = usePlanoBasico();
   const { showEntregas } = useBusinessSegment();
   const { data: academySections } = useAcademySections();
   const clienteBadge = clienteTasksToday.length;
@@ -169,7 +167,10 @@ const Sidebar = ({
     </div>
   );
 
-  const configFiltered = configItems.filter((i) => !(planoBasico && i.id === 'ia'));
+  // IA de atendimento: fase de teste, só na conta do administrador (fora da impersonação).
+  const configFiltered = isAdmin && !isImpersonating
+    ? [configItems[0], { id: 'ia', label: 'IA de atendimento', icon: Bot }, ...configItems.slice(1)]
+    : configItems;
 
   const sections: { key: string; title: string; items: MenuItem[] }[] = [
     { key: 'vendas', title: 'Vendas', items: vendasItems },

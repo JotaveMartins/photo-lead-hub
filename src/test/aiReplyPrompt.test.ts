@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { TextEncoder, TextDecoder } from "node:util";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
+import * as aiConversation from "../../supabase/functions/_shared/ai-conversation";
 import * as aiPrompt from "../../supabase/functions/_shared/ai-prompt";
 import { DEFAULT_AI_PROMPT } from "@/lib/aiDefaultPrompt";
 
@@ -57,6 +58,12 @@ describe("contexto do cliente", () => {
     expect(empty).not.toContain("Nome do contato");
   });
 
+  it("sem o catálogo do CRM, usa só as informações do negócio", () => {
+    const own = buildBusinessContext({ today: new Date(), useCatalog: false, catalog: [{ nome: "Espelho retrô", valor_base: 350 }] });
+    expect(own).toContain("Informações sobre o negócio");
+    expect(own).not.toContain("Espelho retrô");
+  });
+
   it("calcula a data no fuso de Brasília", () => {
     expect(todayInBrasilia(new Date("2026-12-13T02:59:00Z"))).toBe("12/12/2026 (sábado)");
   });
@@ -90,8 +97,9 @@ describe("ai-reply envia texto e arquivo pedido", () => {
   const SERVICE_KEY = "svc";
   const OWNER = "owner";
   const tables: Record<string, any> = {
-    inbox_conversations: { id: "conv-1", user_id: OWNER, status: "pending_ai", contact_number: "5561999999999", contact_name: "Ana" },
-    ai_config: { user_id: OWNER, is_active: true, provider: "lovable", system_prompt: "PROMPT", ai_buffer_seconds: 0 },
+    inbox_conversations: { id: "conv-1", user_id: OWNER, status: "open", ai_enabled: true, contact_number: "5561999999999", contact_name: "Ana" },
+    // Config antiga com provider "lovable": mesmo assim a chamada vai para a OpenAI.
+    ai_config: { user_id: OWNER, is_active: true, provider: "lovable", api_key: "", temperature: 0.7, max_tokens: 1000, system_prompt: "PROMPT", ai_buffer_seconds: 0 },
     inbox_messages: [{ id: "m1", direction: "inbound", body: "Quero ver o catálogo", type: "text" }],
     profiles: { nome: "Pictome", segmento: "cabines" },
     services: [{ nome: "Espelho retrô", valor_base: 350, unidade_cobranca: "hora", ativo: true }],
@@ -113,20 +121,11 @@ describe("ai-reply envia texto e arquivo pedido", () => {
       return q;
     },
     auth: { getClaims: async () => ({ data: null, error: { message: "bad" } }) },
-    rpc: async () => ({ data: false, error: null }),
+    rpc: async (_fn: string, args: { _user_id: string }) => ({ data: adminIds.has(args._user_id), error: null }),
   };
+  const adminIds = new Set([OWNER]);
 
-  it("manda a resposta limpa e o PDF, e registra no inbox", async () => {
-    const sends: any[] = [];
-    let systemPrompt = "";
-    const fetchMock = vi.fn(async (url: string, init: any) => {
-      if (url.includes("ai.gateway")) {
-        systemPrompt = JSON.parse(init.body).messages[0].content;
-        return new Response(JSON.stringify({ choices: [{ message: { content: `Claro, segue! [ENVIAR_ARQUIVO: ${FILE_A}] [ENVIAR_ARQUIVO: ${FILE_OTHER}]` } }] }));
-      }
-      sends.push(JSON.parse(init.body));
-      return new Response("{}", { status: 200 });
-    });
+  const run = async (fetchMock: (...args: any[]) => Promise<Response>) => {
     const code = ts.transpileModule(readFileSync(join(process.cwd(), "supabase/functions/ai-reply/index.ts"), "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
@@ -141,18 +140,53 @@ describe("ai-reply envia texto e arquivo pedido", () => {
         mod.includes("account-access.ts") ? { inactiveCrmResponse: async () => null }
           : mod.includes("caller-auth.ts") ? authExports
           : mod.includes("ai-prompt.ts") ? aiPrompt
+          : mod.includes("ai-conversation.ts") ? aiConversation
           : { createClient: () => client },
-      Deno: { env: { get: (k: string) => ({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, LOVABLE_API_KEY: "l" } as Record<string, string>)[k] }, serve: (fn: typeof handler) => { handler = fn; } },
+      Deno: { env: { get: (k: string) => ({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, LOVABLE_API_KEY: "l", OPENAI_API_KEY: "sk-server" } as Record<string, string>)[k] }, serve: (fn: typeof handler) => { handler = fn; } },
       fetch: fetchMock, Request, Response, URL, TextEncoder, TextDecoder, JSON, Promise, Date, setTimeout,
       console: { error: vi.fn(), log: vi.fn() },
     });
-    const res = await handler(new Request("https://x.supabase.co/functions/v1/ai-reply", {
+    return handler(new Request("https://x.supabase.co/functions/v1/ai-reply", {
       method: "POST",
       headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ conversation_id: "conv-1" }),
     }));
+  };
+
+  it("não responde conversa pausada nem conta que não é de administrador", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    tables.inbox_conversations.ai_enabled = false;
+    expect(await (await run(fetchMock)).json()).toEqual({ skipped: "ai_not_enabled_for_conversation" });
+    tables.inbox_conversations.ai_enabled = true;
+    adminIds.delete(OWNER);
+    expect(await (await run(fetchMock)).json()).toEqual({ skipped: "ai_not_released_for_account" });
+    adminIds.add(OWNER);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("manda a resposta limpa e o PDF, e registra no inbox", async () => {
+    const sends: any[] = [];
+    let systemPrompt = "";
+    let openAiBody: any = null;
+    let openAiAuth = "";
+    const fetchMock = vi.fn(async (url: string, init: any) => {
+      if (url.includes("ai.gateway")) throw new Error("nunca usar o gateway da Lovable");
+      if (url === "https://api.openai.com/v1/chat/completions") {
+        openAiBody = JSON.parse(init.body);
+        openAiAuth = init.headers.Authorization;
+        systemPrompt = openAiBody.messages[0].content;
+        return new Response(JSON.stringify({ choices: [{ message: { content: `Claro, segue! [ENVIAR_ARQUIVO: ${FILE_A}] [ENVIAR_ARQUIVO: ${FILE_OTHER}]` } }] }));
+      }
+      sends.push(JSON.parse(init.body));
+      return new Response("{}", { status: 200 });
+    });
+    const res = await run(fetchMock);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ success: true, reply: "Claro, segue!", files_sent: 1 });
+    expect(openAiAuth).toBe("Bearer sk-server");
+    expect(openAiBody.model).toBe("gpt-6.2-sol");
+    expect(openAiBody).not.toHaveProperty("temperature");
+    expect(openAiBody).not.toHaveProperty("max_tokens");
     expect(systemPrompt).toContain("PROMPT");
     expect(systemPrompt).toContain("- Espelho retrô | R$ 350,00 por hora");
     expect(sends).toHaveLength(2);
