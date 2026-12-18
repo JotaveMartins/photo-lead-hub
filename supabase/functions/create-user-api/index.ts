@@ -73,6 +73,20 @@ Deno.serve(async (req) => {
     })
 
     if (createError) {
+      // Cliente que já tinha se cadastrado sozinho (teste grátis): a automação de novo cliente
+      // promove a conta existente a cliente da assessoria, em vez de falhar e deixar no teste.
+      if (/already|registered|exists/i.test(createError.message)) {
+        const { data: perfil } = await adminClient.from('profiles').select('user_id').ilike('email', email.replace(/[%_\\]/g, (c) => '\\' + c)).maybeSingle()
+        if (perfil?.user_id) {
+          const access = await grantApiClientAccess(adminClient, perfil.user_id)
+          if (!access.ok) {
+            console.error('create-user-api: could not upgrade existing account', { user: perfil.user_id, message: access.message })
+            return json({ error: 'A conta já existia e não foi possível liberar o acesso de cliente. Ajuste no painel.', user_id: perfil.user_id }, 500)
+          }
+          console.log('create-user-api: existing account upgraded to customer', { user: perfil.user_id })
+          return json({ user: { id: perfil.user_id, email, nome }, existing: true, access: 'cliente' })
+        }
+      }
       return json({ error: createError.message }, 400)
     }
 
