@@ -1,11 +1,14 @@
-import Academy from "./pages/Academy";
-import TermosPage from "./pages/TermosPage";
-import WhatsAppBioRedirectPage from "./pages/WhatsAppBioRedirectPage";
- import WhatsAppConfigPage from "./pages/WhatsAppConfigPage";
-import IntegracoesPage from "./pages/IntegracoesPage";
+import { lazy, Suspense } from "react";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { createQueryClient } from "@/lib/queryClient";
+const Academy = lazy(() => import("./pages/Academy"));
+const TermosPage = lazy(() => import("./pages/TermosPage"));
+const WhatsAppBioRedirectPage = lazy(() => import("./pages/WhatsAppBioRedirectPage"));
+const WhatsAppConfigPage = lazy(() => import("./pages/WhatsAppConfigPage"));
+const IntegracoesPage = lazy(() => import("./pages/IntegracoesPage"));
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -13,40 +16,40 @@ import { useAccountBlocked } from "@/hooks/useAccountBlocked";
 import ContaBloqueadaPage from "@/pages/ContaBloqueadaPage";
 import { ImpersonationProvider } from "@/contexts/ImpersonationContext";
 import AccountAccessGate from "@/components/account/AccountAccessGate";
-import GoogleCalendarOAuthCallbackPage from "./pages/GoogleCalendarOAuthCallbackPage";
-import InstagramOAuthCallbackPage from "./pages/InstagramOAuthCallbackPage";
-import AssinaturaPage from "./pages/AssinaturaPage";
+const GoogleCalendarOAuthCallbackPage = lazy(() => import("./pages/GoogleCalendarOAuthCallbackPage"));
+const InstagramOAuthCallbackPage = lazy(() => import("./pages/InstagramOAuthCallbackPage"));
+const AssinaturaPage = lazy(() => import("./pages/AssinaturaPage"));
 import { ReviewLocaleProvider, reviewLocaleFor, seesReviewEnglish } from "@/i18n/ReviewLocale";
 import DashboardLayout from "@/components/DashboardLayout";
 import Auth from "./pages/Auth";
-import LeadsPage from "./pages/LeadsPage";
-import TarefasPage from "./pages/TarefasPage";
-import AdminPage from "./pages/AdminPage";
-import AdminClientEntryPage from "./pages/AdminClientEntryPage";
-import NotFound from "./pages/NotFound";
-import DespesasPage from "./pages/DespesasPage";
-import RelatoriosPage from "./pages/RelatoriosPage";
-import FinanceiroPage from "./pages/FinanceiroPage";
-import FinanceiroResumoPage from "./pages/FinanceiroResumoPage";
-import ClientesPage from "./pages/ClientesPage";
-import ClienteDetailPage from "./pages/ClienteDetailPage";
-import CatalogoPage from "./pages/CatalogoPage";
-import AgendaPage from "./pages/AgendaPage";
-import EquipamentosPage from "./pages/EquipamentosPage";
-import AnunciosPage from "./pages/AnunciosPage";
-import InboxPage from "./pages/InboxPage";
-import ContratosPage from "./pages/ContratosPage";
-import InicioPage from "./pages/InicioPage";
-import EntregasPage from "./pages/EntregasPage";
-import GaleriaDetailPage from "./pages/GaleriaDetailPage";
-import GaleriaPublicaPage from "./pages/GaleriaPublicaPage";
-import EstudioPage from "./pages/estudio/EstudioPage";
-import NovoProjetoPage from "./pages/estudio/NovoProjetoPage";
-import ProjetoPage from "./pages/estudio/ProjetoPage";
-import CalendarioPage from "./pages/estudio/CalendarioPage";
+const LeadsPage = lazy(() => import("./pages/LeadsPage"));
+const TarefasPage = lazy(() => import("./pages/TarefasPage"));
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+const AdminClientEntryPage = lazy(() => import("./pages/AdminClientEntryPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const DespesasPage = lazy(() => import("./pages/DespesasPage"));
+const RelatoriosPage = lazy(() => import("./pages/RelatoriosPage"));
+const FinanceiroPage = lazy(() => import("./pages/FinanceiroPage"));
+const FinanceiroResumoPage = lazy(() => import("./pages/FinanceiroResumoPage"));
+const ClientesPage = lazy(() => import("./pages/ClientesPage"));
+const ClienteDetailPage = lazy(() => import("./pages/ClienteDetailPage"));
+const CatalogoPage = lazy(() => import("./pages/CatalogoPage"));
+const AgendaPage = lazy(() => import("./pages/AgendaPage"));
+const EquipamentosPage = lazy(() => import("./pages/EquipamentosPage"));
+const AnunciosPage = lazy(() => import("./pages/AnunciosPage"));
+const InboxPage = lazy(() => import("./pages/InboxPage"));
+const ContratosPage = lazy(() => import("./pages/ContratosPage"));
+const InicioPage = lazy(() => import("./pages/InicioPage"));
+const EntregasPage = lazy(() => import("./pages/EntregasPage"));
+const GaleriaDetailPage = lazy(() => import("./pages/GaleriaDetailPage"));
+const GaleriaPublicaPage = lazy(() => import("./pages/GaleriaPublicaPage"));
+const EstudioPage = lazy(() => import("./pages/estudio/EstudioPage"));
+const NovoProjetoPage = lazy(() => import("./pages/estudio/NovoProjetoPage"));
+const ProjetoPage = lazy(() => import("./pages/estudio/ProjetoPage"));
+const CalendarioPage = lazy(() => import("./pages/estudio/CalendarioPage"));
 import { useWhatsAppDisconnectAlert } from "@/hooks/useWhatsAppDisconnectAlert";
 
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 
 const LoadingScreen = () => (
   <div className="min-h-screen bg-background flex items-center justify-center">
@@ -57,6 +60,18 @@ const LoadingScreen = () => (
 const WhatsAppDisconnectWatcher = () => {
   useWhatsAppDisconnectAlert();
   return null;
+};
+
+// Cada tela carrega sob demanda; um erro numa tela não derruba o menu nem o resto do CRM.
+const PageOutlet = () => {
+  const location = useLocation();
+  return (
+    <AppErrorBoundary resetKey={location.pathname}>
+      <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center text-muted-foreground animate-pulse">Carregando...</div>}>
+        <Outlet />
+      </Suspense>
+    </AppErrorBoundary>
+  );
 };
 
 const ProtectedLayout = () => {
@@ -77,7 +92,7 @@ const ProtectedLayout = () => {
       <AccountAccessGate>
         <DashboardLayout>
           <WhatsAppDisconnectWatcher />
-          <Outlet />
+          <PageOutlet />
         </DashboardLayout>
       </AccountAccessGate>
     </ReviewLocaleProvider>
@@ -102,7 +117,7 @@ const EstudioProtectedLayout = () => {
     <ReviewLocaleProvider locale={reviewLocaleFor(seesReviewEnglish({ isAdmin, isTester }), location.pathname)}>
       <AccountAccessGate>
         <DashboardLayout>
-          <Outlet />
+          <PageOutlet />
         </DashboardLayout>
       </AccountAccessGate>
     </ReviewLocaleProvider>
@@ -122,13 +137,16 @@ const AdminProtectedLayout = () => {
 
   return (
     <DashboardLayout>
-      <Outlet />
+      <PageOutlet />
     </DashboardLayout>
   );
 };
 
 const AppRoutes = () => {
+  const location = useLocation();
   return (
+    <AppErrorBoundary resetKey={location.pathname}>
+    <Suspense fallback={<LoadingScreen />}>
     <Routes>
       <Route path="/w/:slug" element={<WhatsAppBioRedirectPage />} />
       <Route path="/academy" element={<Academy />} />
@@ -183,6 +201,8 @@ const AppRoutes = () => {
 
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
+    </AppErrorBoundary>
   );
 };
 

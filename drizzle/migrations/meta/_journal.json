@@ -239,6 +239,13 @@
       "when": 1797548400000,
       "tag": "0033_academy_covers",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797555600000,
+      "tag": "0034_db_robustez",
+      "breakpoints": true
     }
   ]
 }

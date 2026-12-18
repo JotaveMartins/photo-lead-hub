@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { hasValidWebhookSecret } from "../_shared/webhook-secret.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -19,6 +20,12 @@ const STATUS_MAP: Record<string, string> = {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (!hasValidWebhookSecret(req, "ASAAS_WEBHOOK_TOKEN", "asaas-access-token")) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -33,7 +40,7 @@ Deno.serve(async (req) => {
     );
 
     const payload = await req.json();
-    console.log("Asaas webhook received:", JSON.stringify(payload));
+    console.log("Asaas webhook received:", payload?.event, payload?.payment?.id);
 
     const event: string = payload.event ?? "";
     const payment = payload.payment ?? {};

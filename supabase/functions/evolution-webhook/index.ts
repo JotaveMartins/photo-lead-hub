@@ -244,6 +244,19 @@ async function downloadAndStoreMedia(
   }
 }
 
+// Guarda o evento no log sem o conteúdo pesado (base64 de mídia, miniaturas),
+// que era quase todo o tamanho da tabela webhook_logs.
+function compactLogPayload(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return value.length > 2000 ? `[omitido: ${value.length} caracteres]` : value;
+  if (!value || typeof value !== "object" || depth > 12) return value;
+  if (Array.isArray(value)) return value.map((v) => compactLogPayload(v, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = /^(base64|jpegThumbnail|thumbnail)$/i.test(k) && typeof v === "string" ? "[omitido]" : compactLogPayload(v, depth + 1);
+  }
+  return out;
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -259,6 +272,25 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
+    // Verificação de origem: a URL do webhook carrega ?secret=... (configurada pelo manage-evolution).
+    // Com EVOLUTION_WEBHOOK_ENFORCE = "true", chamadas sem o segredo correto são ignoradas.
+    // Sempre responde 200 para não travar a fila da Evolution.
+    const expectedSecret = Deno.env.get("EVOLUTION_WEBHOOK_SECRET");
+    if (expectedSecret) {
+      const provided = new URL(req.url).searchParams.get("secret") ?? "";
+      const valid = provided.length === expectedSecret.length &&
+        [...provided].reduce((d, c, i) => d | (c.charCodeAt(0) ^ expectedSecret.charCodeAt(i)), 0) === 0;
+      if (!valid) {
+        const enforce = Deno.env.get("EVOLUTION_WEBHOOK_ENFORCE") === "true";
+        console.warn(`evolution-webhook: chamada sem segredo válido (${provided ? "segredo incorreto" : "sem segredo"})${enforce ? ", ignorada" : ""}`);
+        if (enforce || provided) {
+          return new Response(JSON.stringify({ success: true, ignored: "invalid_secret" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+
     const payload = await req.json();
     const rawEvent: string = payload.event || "";
     // Normalize event: "MESSAGES_UPSERT" / "messages.upsert" → "messages.upsert"
@@ -268,11 +300,25 @@ Deno.serve(async (req) => {
     console.log("Webhook received:", { event, instanceName });
 
     // Find the user_id associated with this instance
-    const { data: instanceData } = await supabase
-      .from("whatsapp_instances")
-      .select("id, user_id")
-      .eq("name", instanceName)
-      .maybeSingle();
+    // Procura primeiro pela chave da Evolution (única); o nome pode se repetir entre contas.
+    let instanceData: { id: string; user_id: string } | null = null;
+    if (instanceName) {
+      const { data: byKey } = await supabase
+        .from("whatsapp_instances")
+        .select("id, user_id")
+        .eq("instance_key", instanceName)
+        .maybeSingle();
+      instanceData = byKey;
+      if (!instanceData) {
+        const { data: byName } = await supabase
+          .from("whatsapp_instances")
+          .select("id, user_id")
+          .eq("name", instanceName)
+          .limit(2);
+        // Só aceita pelo nome quando ele é único; com nome repetido não dá para saber a conta.
+        if (byName && byName.length === 1) instanceData = byName[0];
+      }
+    }
 
     const userId = instanceData?.user_id;
     const instanceId = instanceData?.id;
@@ -288,7 +334,7 @@ Deno.serve(async (req) => {
     await supabase.from("webhook_logs").insert({
       instance_key: instanceName,
       event,
-      payload,
+      payload: compactLogPayload(payload),
       user_id: userId
     });
 
@@ -749,7 +795,7 @@ Deno.serve(async (req) => {
         await supabase
           .from("whatsapp_instances")
           .update({ qr_code: qrDataUrl, qr_code_updated_at: new Date().toISOString(), status: "connecting" })
-          .eq("name", instanceName);
+          .eq("id", instanceId);
         console.log(`QR code refreshed for ${instanceName}`);
       } else {
         console.error(`qrcode.updated event for ${instanceName} carried no usable QR data`);
@@ -763,7 +809,7 @@ Deno.serve(async (req) => {
       const { data: instRow } = await supabase
         .from("whatsapp_instances")
         .select("id, user_id, name, status")
-        .eq("name", instanceName)
+        .eq("id", instanceId)
         .maybeSingle();
 
       await supabase
@@ -772,7 +818,7 @@ Deno.serve(async (req) => {
           status: newStatus,
           ...(newStatus === "connected" ? { qr_code: null, qr_code_updated_at: null } : {}),
         })
-        .eq("name", instanceName);
+        .eq("id", instanceId);
 
       // Fire disconnect webhook only on connected -> disconnected transition
       if (state === "close" && instRow?.status === "connected") {
@@ -796,7 +842,7 @@ Deno.serve(async (req) => {
               if (cur === "open") {
                 reallyDown = false;
                 await supabase.from("whatsapp_instances")
-                  .update({ status: "connected" }).eq("name", instanceName);
+                  .update({ status: "connected" }).eq("id", instanceId);
               }
             }
           }

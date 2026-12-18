@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
@@ -31,14 +32,17 @@ export const useLeads = () => {
     queryFn: async () => {
       if (!effectiveUserId) return [];
       
-      const { data, error } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("user_id", effectiveUserId)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
+      // Em páginas: contas com mais de 1.000 leads não podem perder os mais antigos.
+      const data = await fetchAllRows((from, to) =>
+        supabase
+          .from("leads")
+          .select("*")
+          .eq("user_id", effectiveUserId)
+          .is("deleted_at", null)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      );
       return data as Lead[];
     },
     enabled: !!effectiveUserId,

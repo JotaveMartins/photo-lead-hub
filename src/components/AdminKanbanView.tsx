@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Phone, Calendar, DollarSign } from "lucide-react";
@@ -19,12 +20,15 @@ const AdminKanbanView = ({ open, onOpenChange, userId, userName }: AdminKanbanVi
   const { data: leads = [], isLoading } = useQuery({
     queryKey: ["admin-leads", userId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
+      const data = await fetchAllRows((from, to) =>
+        supabase
+          .from("leads")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      );
       return data as Lead[];
     },
     enabled: open && !!userId,

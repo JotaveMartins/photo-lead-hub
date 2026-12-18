@@ -183,6 +183,10 @@ const WhatsAppConfigPage = () => {
         body: { action: "create-or-get-qr", instanceName: inst.name, instanceId: inst.id },
       });
       if (error) throw error;
+      if (data?.status === "name_conflict") {
+        if (!silent) toast.error(data.error);
+        return;
+      }
       if (data.status === "connected") {
         if (!silent) toast.success("Já está conectado!");
         fetchInstances();
@@ -270,10 +274,11 @@ const WhatsAppConfigPage = () => {
   const handleReconfigureWebhook = async (inst: Instance) => {
     setBusy((b) => ({ ...b, [inst.id]: true }));
     try {
-      const { error } = await supabase.functions.invoke("manage-evolution", {
+      const { data, error } = await supabase.functions.invoke("manage-evolution", {
         body: { action: "set-webhook", instanceName: inst.name, instanceId: inst.id },
       });
       if (error) throw error;
+      if (data?.ok === false) throw new Error(data.error || "Não foi possível reconfigurar o webhook");
       toast.success("Webhook reconfigurado! Envie uma mensagem para testar.");
     } catch (err: any) {
       toast.error(err.message || "Erro ao reconfigurar webhook");

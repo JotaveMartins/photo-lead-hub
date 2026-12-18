@@ -1,4 +1,6 @@
+import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
 import { sortInboxMessages } from "@/lib/inboxMessageOrder";
@@ -16,44 +18,56 @@ export const useInboxConversations = (status?: InboxStatus) => {
     queryFn: async () => {
       if (!effectiveUserId) return [];
       
-      let query = supabase
-        .from("inbox_conversations")
-        .select("*, leads(nome, status)")
-        .eq("user_id", effectiveUserId)
-        .order("updated_at", { ascending: false });
-
-      if (status) {
-        query = query.eq("status", status);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return data;
+      // Em páginas: há contas com mais de 1.000 conversas.
+      return fetchAllRows((from, to) => {
+        let query = supabase
+          .from("inbox_conversations")
+          .select("*, leads(nome, status)")
+          .eq("user_id", effectiveUserId)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: false });
+        if (status) query = query.eq("status", status);
+        return query.range(from, to);
+      });
     },
     enabled: !!effectiveUserId,
   });
 };
 
-export const useInboxMessages = (conversationId?: string) => {
-  return useQuery({
+// Quantas mensagens mais recentes carregar por vez em uma conversa.
+export const INBOX_MESSAGES_PAGE = 300;
+
+export const useInboxMessages = (conversationId?: string, limit = INBOX_MESSAGES_PAGE) => {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    // A chave não inclui o limite para as atualizações otimistas continuarem valendo.
     queryKey: ["inbox_messages", conversationId],
     queryFn: async () => {
       if (!conversationId) return [];
 
-      // Fetch receipt order, then display original message time with a legacy fallback.
+      // Busca as mais recentes primeiro (conversas longas passam de 1.000 mensagens),
+      // depois exibe na ordem original de envio.
       const { data, error } = await supabase
         .from("inbox_messages")
         .select("*")
         .eq("conversation_id", conversationId)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false })
+        .limit(limit);
 
       if (error) throw error;
-      return sortInboxMessages(data ?? []);
+      return sortInboxMessages((data ?? []).reverse());
     },
     enabled: !!conversationId,
     // Fallback polling in case realtime isn't delivering (e.g. table not in publication)
     refetchInterval: 5000,
   });
+  const firstLimit = useRef(limit);
+  useEffect(() => {
+    if (limit !== firstLimit.current) queryClient.invalidateQueries({ queryKey: ["inbox_messages", conversationId] });
+    firstLimit.current = limit;
+  }, [limit, conversationId, queryClient]);
+  const loaded = query.data?.length ?? 0;
+  return { ...query, hasOlder: loaded >= limit };
 };
 
 export const useUpdateConversation = () => {

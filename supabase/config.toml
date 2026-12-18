@@ -53,3 +53,9 @@ verify_jwt = false
 
 [functions.studio-import-carousel]
 verify_jwt = false
+
+[functions.asaas-webhook]
+verify_jwt = false
+
+[functions.autentique-webhook]
+verify_jwt = false

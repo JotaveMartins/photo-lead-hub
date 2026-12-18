@@ -145,8 +145,10 @@ const LeadConversation = ({ leadId, leadWhatsapp }: Props) => {
         .select("*")
         .eq("conversation_id", conv.id)
         .eq("is_note", false)
-        .order("timestamp", { ascending: true });
-      return data || [];
+        .order("timestamp", { ascending: false })
+        .limit(500);
+      // As 500 mais recentes, exibidas em ordem de envio (conversas longas passam de 1.000).
+      return (data || []).reverse();
     },
     enabled: !!conv?.id,
   });

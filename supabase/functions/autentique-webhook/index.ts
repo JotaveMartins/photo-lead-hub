@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { hasValidWebhookSecret } from "../_shared/webhook-secret.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,6 +8,12 @@ const corsHeaders = {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (!hasValidWebhookSecret(req, "AUTENTIQUE_WEBHOOK_TOKEN", undefined)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   try {
     const supabase = createClient(
@@ -15,7 +22,7 @@ Deno.serve(async (req) => {
     );
 
     const payload = await req.json();
-    console.log("Autentique webhook received:", JSON.stringify(payload));
+    console.log("Autentique webhook received:", payload?.event || payload?.type);
 
     // Autentique sends events like: { event: "document.signed", document: { id: "...", ... } }
     const event: string = payload.event || payload.type || "";

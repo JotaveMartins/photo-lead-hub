@@ -19,14 +19,61 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    const authHeader = req.headers.get("Authorization")!;
+    const authHeader = req.headers.get("Authorization") ?? "";
     const { data: { user }, error: authError } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
     if (authError || !user) return new Response("Unauthorized", { status: 401 });
     const inactive = await inactiveCrmResponse(supabase, user.id, corsHeaders);
     if (inactive) return inactive;
 
 
-    const { action, instanceName, instanceId, targetInstanceId } = await req.json();
+    const { action, instanceId, targetInstanceId } = await req.json();
+
+    const isAdmin = async () => {
+      const { data, error } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
+      return !error && data === true;
+    };
+    const forbidden = () => new Response(JSON.stringify({ error: "Sem permissão para esta conexão" }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    // Carrega a conexão pelo id e confere se pertence ao usuário (ou se é admin).
+    // O nome usado na Evolution vem sempre do banco, nunca do navegador.
+    const loadOwnedInstance = async (id: string | undefined) => {
+      if (!id) return null;
+      const { data } = await supabase
+        .from("whatsapp_instances")
+        .select("id, user_id, name, instance_key")
+        .eq("id", id)
+        .maybeSingle();
+      if (!data) return null;
+      if (data.user_id !== user.id && !(await isAdmin())) return null;
+      return data as { id: string; user_id: string; name: string; instance_key: string | null };
+    };
+    const webhookSecret = Deno.env.get("EVOLUTION_WEBHOOK_SECRET");
+    const webhookUrlFor = () => {
+      const base = `${Deno.env.get("SUPABASE_URL")}/functions/v1/evolution-webhook`;
+      return webhookSecret ? `${base}?secret=${encodeURIComponent(webhookSecret)}` : base;
+    };
+
+    const INSTANCE_ACTIONS = ["create-or-get-qr", "check-status", "disconnect", "delete", "set-webhook"];
+    let instance: { id: string; user_id: string; name: string; instance_key: string | null } | null = null;
+    let instanceName = "";
+    if (INSTANCE_ACTIONS.includes(action)) {
+      instance = await loadOwnedInstance(instanceId);
+      if (!instance) return forbidden();
+      instanceName = instance.instance_key || instance.name;
+    }
+    // Conexão que ainda não tem instance_key e cujo nome já é usado por outra conexão:
+    // a instância com esse nome na Evolution pertence à outra, então não mexemos nela.
+    let nameClash = false;
+    if (instance && !instance.instance_key) {
+      const [byKey, byName] = await Promise.all([
+        supabase.from("whatsapp_instances").select("id").neq("id", instance.id).eq("instance_key", instanceName).limit(1),
+        supabase.from("whatsapp_instances").select("id").neq("id", instance.id).eq("name", instanceName).limit(1),
+      ]);
+      nameClash = !!(byKey.data?.length || byName.data?.length);
+    }
+    const NAME_CONFLICT_MSG = "Já existe outra conexão com esse nome. Exclua esta e crie uma nova com outro nome.";
+    if ((action === "test-connection" || action === "resync-webhooks") && !(await isAdmin())) return forbidden();
     const { data: settingsRow } = await supabase
       .from("app_settings")
       .select("value")
@@ -62,6 +109,14 @@ Deno.serve(async (req) => {
 
     if (action === "create-or-get-qr") {
       console.log(`Action: create-or-get-qr for ${instanceName}`);
+
+      // Uma conexão nova não pode reaproveitar o nome de outra conexão na Evolution,
+      // senão duas contas passam a dividir o mesmo WhatsApp.
+      if (nameClash) {
+        return new Response(JSON.stringify({ status: "name_conflict", error: NAME_CONFLICT_MSG }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
 
       // 1. Check if instance exists
       const stateResp = await fetch(`${baseUrl}/instance/connectionState/${instanceName}`, {
@@ -110,7 +165,7 @@ Deno.serve(async (req) => {
       }
 
       // Always (re)configure webhook — covers instances created before webhook code existed
-      const webhookUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/evolution-webhook`;
+      const webhookUrl = webhookUrlFor();
       // Evolution API v2 expects payload wrapped in { webhook: {...} }
       const whResp = await fetch(`${baseUrl}/webhook/set/${instanceName}`, {
         method: "POST",
@@ -154,7 +209,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.error("Failed to set groupsIgnore for", instanceName, e);
       }
-      console.log("Webhook configured for", instanceName, "→", webhookUrl, "status:", whResp.status);
+      console.log("Webhook configured for", instanceName, "status:", whResp.status);
 
       const updateQuery = supabase.from("whatsapp_instances")
         .update({
@@ -163,9 +218,7 @@ Deno.serve(async (req) => {
           qr_code: qrcode,
           qr_code_updated_at: qrcode ? new Date().toISOString() : null,
         });
-      if (instanceId) updateQuery.eq("id", instanceId);
-      else updateQuery.eq("user_id", user.id).eq("name", instanceName);
-      await updateQuery;
+      await updateQuery.eq("id", instance!.id);
 
       return new Response(JSON.stringify({ qrcode, status: "connecting" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
@@ -173,6 +226,11 @@ Deno.serve(async (req) => {
     }
 
     if (action === "check-status") {
+      if (nameClash) {
+        return new Response(JSON.stringify({ status: "disconnected" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
       const stateResp = await fetch(`${baseUrl}/instance/connectionState/${instanceName}`, {
         headers: { apikey: apiKey },
       });
@@ -196,9 +254,7 @@ Deno.serve(async (req) => {
         } catch (_) { /* ignore */ }
         const upd = supabase.from("whatsapp_instances")
           .update({ status: "connected", phone_number: phoneNumber, instance_key: instanceName, qr_code: null, qr_code_updated_at: null });
-        if (instanceId) upd.eq("id", instanceId);
-        else upd.eq("user_id", user.id).eq("name", instanceName);
-        await upd;
+        await upd.eq("id", instance!.id);
       }
       return new Response(JSON.stringify({ status: state === "open" ? "connected" : "connecting", phoneNumber }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
@@ -206,7 +262,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "disconnect") {
-      try {
+      if (!nameClash) try {
         await fetch(`${baseUrl}/instance/logout/${instanceName}`, {
           method: "DELETE",
           headers: { apikey: apiKey },
@@ -214,29 +270,28 @@ Deno.serve(async (req) => {
       } catch (_) { /* ignore */ }
       const upd = supabase.from("whatsapp_instances")
         .update({ status: "disconnected", phone_number: null, qr_code: null, qr_code_updated_at: null });
-      if (instanceId) upd.eq("id", instanceId);
-      else upd.eq("user_id", user.id).eq("name", instanceName);
-      await upd;
+      await upd.eq("id", instance!.id);
       return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
     if (action === "delete") {
-      // Try logout then delete on Evolution
-      try {
+      // Try logout then delete on Evolution (só se a instância com esse nome for desta conexão)
+      if (!nameClash) try {
         await fetch(`${baseUrl}/instance/logout/${instanceName}`, {
           method: "DELETE", headers: { apikey: apiKey },
         });
       } catch (_) { /* ignore */ }
-      try {
+      if (!nameClash) try {
         await fetch(`${baseUrl}/instance/delete/${instanceName}`, {
           method: "DELETE", headers: { apikey: apiKey },
         });
       } catch (_) { /* ignore */ }
 
       // Delete linked inbox conversations + messages
-      if (instanceId) {
+      {
+        const instanceId = instance!.id;
         const { data: convs } = await supabase
           .from("inbox_conversations").select("id").eq("instance_id", instanceId);
         const convIds = (convs || []).map((c: any) => c.id);
@@ -253,14 +308,15 @@ Deno.serve(async (req) => {
 
     if (action === "transfer") {
       // Move all conversations (and messages via FK) from instanceId -> targetInstanceId
-      if (!instanceId || !targetInstanceId) {
-        throw new Error("instanceId and targetInstanceId are required");
-      }
+      const source = await loadOwnedInstance(instanceId);
+      const target = await loadOwnedInstance(targetInstanceId);
+      // Origem e destino precisam ser da mesma conta e o usuário precisa poder agir nela.
+      if (!source || !target || source.user_id !== target.user_id) return forbidden();
       const { error: tErr } = await supabase
         .from("inbox_conversations")
-        .update({ instance_id: targetInstanceId })
-        .eq("instance_id", instanceId)
-        .eq("user_id", user.id);
+        .update({ instance_id: target.id })
+        .eq("instance_id", source.id)
+        .eq("user_id", source.user_id);
       if (tErr) throw tErr;
       return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
@@ -268,7 +324,12 @@ Deno.serve(async (req) => {
     }
 
     if (action === "set-webhook") {
-      const webhookUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/evolution-webhook`;
+      if (nameClash) {
+        return new Response(JSON.stringify({ ok: false, error: NAME_CONFLICT_MSG }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+      const webhookUrl = webhookUrlFor();
       const whResp = await fetch(`${baseUrl}/webhook/set/${instanceName}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "apikey": apiKey },
@@ -286,12 +347,39 @@ Deno.serve(async (req) => {
         body = await fallback.text();
         if (!fallback.ok) throw new Error(`Webhook set failed: ${body}`);
       }
-      return new Response(JSON.stringify({ ok: true, webhookUrl, response: body }), {
+      return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
 
-    return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400 });
+    if (action === "resync-webhooks") {
+      // Admin: reaplica a URL do webhook (com o segredo) em todas as conexões já criadas na Evolution.
+      // Não reconecta nem desconecta nenhum WhatsApp.
+      const { data: rows } = await supabase
+        .from("whatsapp_instances")
+        .select("instance_key")
+        .not("instance_key", "is", null);
+      const webhookUrl = webhookUrlFor();
+      const results: Record<string, number> = {};
+      for (const r of rows || []) {
+        try {
+          const resp = await fetch(`${baseUrl}/webhook/set/${r.instance_key}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": apiKey },
+            body: JSON.stringify({ webhook: { enabled: true, url: webhookUrl, webhookByEvents: false, webhookBase64: true, events: WEBHOOK_EVENTS } }),
+          });
+          results[r.instance_key] = resp.status;
+        } catch (_) {
+          results[r.instance_key] = 0;
+        }
+      }
+      const ok = Object.values(results).filter((st) => st >= 200 && st < 300).length;
+      return new Response(JSON.stringify({ ok: true, total: (rows || []).length, updated: ok, withSecret: !!webhookSecret }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Invalid action" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   } catch (err) {
     console.error("Error in manage-evolution:", err);

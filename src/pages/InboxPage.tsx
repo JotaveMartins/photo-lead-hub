@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useInboxConversations,
   useInboxMessages,
+  INBOX_MESSAGES_PAGE,
   useInboxMessageSearch,
   useUpdateConversation,
   useSendInboxMessage,
@@ -196,7 +197,9 @@ const InboxPage = () => {
 
   // Fetch all conversations (no status filter) so selectedConv stays valid after status change
   const { data: allConversations = [], isLoading: loadingConvs, isError: convsError, refetch: refetchConvs } = useInboxConversations();
-  const { data: messages = [], isLoading: loadingMsgs, isError: msgsError, refetch: refetchMsgs } = useInboxMessages(selectedConversationId || undefined);
+  const [msgLimit, setMsgLimit] = useState(INBOX_MESSAGES_PAGE);
+  useEffect(() => { setMsgLimit(INBOX_MESSAGES_PAGE); }, [selectedConversationId]);
+  const { data: messages = [], isLoading: loadingMsgs, isError: msgsError, refetch: refetchMsgs, hasOlder: hasOlderMsgs, isFetching: fetchingMsgs } = useInboxMessages(selectedConversationId || undefined, msgLimit);
   const displayedMessages = dedupeMessages(
     (messages as any[]).filter((m) => !(m as any).is_note),
   );
@@ -224,10 +227,11 @@ const InboxPage = () => {
     );
   });
 
-  // Auto-scroll to bottom on new messages
+  // Auto-scroll to bottom on new messages (not when older ones are loaded at the top)
+  const lastMessageId = (messages as any[])[(messages as any[]).length - 1]?.id;
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [lastMessageId]);
 
   // Realtime subscription
   useEffect(() => {
@@ -769,7 +773,15 @@ const InboxPage = () => {
               ) : displayedMessages.length === 0 ? (
                 <div className="text-center text-muted-foreground py-10 text-sm">Nenhuma mensagem ainda.</div>
               ) : (
-                displayedMessages.map((msg, idx) => {
+                <>
+                {hasOlderMsgs && (
+                  <div className="flex justify-center">
+                    <Button variant="outline" size="sm" disabled={fetchingMsgs} onClick={() => setMsgLimit((l) => l + INBOX_MESSAGES_PAGE)}>
+                      {fetchingMsgs ? "Carregando..." : "Carregar mensagens anteriores"}
+                    </Button>
+                  </div>
+                )}
+                {displayedMessages.map((msg, idx) => {
                   const ts = (msg as any).timestamp || (msg as any).created_at;
                   const prev = idx > 0 ? (displayedMessages[idx - 1] as any) : null;
                   const prevTs = prev ? (prev.timestamp || prev.created_at) : null;
@@ -804,7 +816,8 @@ const InboxPage = () => {
                       </div>
                     </div>
                   );
-                })
+                })}
+                </>
               )}
               <div ref={messagesEndRef} />
             </div>

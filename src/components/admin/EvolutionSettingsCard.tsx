@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Save, Server, Plug, CheckCircle2, XCircle } from "lucide-react";
+import { Save, Server, Plug, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ const EvolutionSettingsCard = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [resyncing, setResyncing] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
@@ -80,6 +81,24 @@ const EvolutionSettingsCard = () => {
     }
   };
 
+  const handleResyncWebhooks = async () => {
+    setResyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-evolution", {
+        body: { action: "resync-webhooks" },
+      });
+      if (error) throw error;
+      const msg = `Webhooks reaplicados em ${data?.updated ?? 0} de ${data?.total ?? 0} conexões${data?.withSecret ? " com o segredo de verificação" : " (segredo ainda não configurado)"}.`;
+      setTestResult({ ok: (data?.updated ?? 0) === (data?.total ?? 0), message: msg });
+      toast.success("Webhooks reaplicados");
+    } catch (err: any) {
+      setTestResult({ ok: false, message: err.message || "Erro ao reaplicar webhooks" });
+      toast.error(err.message || "Erro ao reaplicar webhooks");
+    } finally {
+      setResyncing(false);
+    }
+  };
+
   if (loading) return <div className="text-muted-foreground">Carregando...</div>;
 
   return (
@@ -119,6 +138,10 @@ const EvolutionSettingsCard = () => {
           <Button onClick={handleTest} disabled={testing || !baseUrl || !apiKey} variant="outline" className="gap-2">
             <Plug className={`w-4 h-4 ${testing ? "animate-pulse" : ""}`} />
             {testing ? "Testando..." : "Testar conexão"}
+          </Button>
+          <Button onClick={handleResyncWebhooks} disabled={resyncing || !baseUrl || !apiKey} variant="outline" className="gap-2">
+            <RefreshCw className={`w-4 h-4 ${resyncing ? "animate-spin" : ""}`} />
+            {resyncing ? "Reaplicando..." : "Reaplicar webhooks"}
           </Button>
         </div>
         {testResult && (

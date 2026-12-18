@@ -2,6 +2,8 @@
 import { whatsappSentAt } from "../_shared/whatsapp-time.ts";
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -305,7 +307,20 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    // Quem pode chamar: o agendamento (segredo privado de cron), outra função do backend
+    // (chave de serviço) ou um usuário logado sobre conversas da própria conta (ou admin).
+    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), {
+      status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    const isCron = authenticateCronRequest(req) === null;
+    const caller = isCron ? { kind: "service" as const } : await authenticateCaller(req, supabase, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+    if (!caller) return json({ error: "Unauthorized" }, 401);
+
     const body = await req.json().catch(() => ({}));
+    if (body.mode === "all_instances" && caller.kind !== "service") {
+      const { data: isAdmin } = await supabase.rpc("has_role", { _user_id: caller.userId, _role: "admin" });
+      if (isAdmin !== true) return json({ error: "Forbidden" }, 403);
+    }
     const { baseUrl, apiKey } = await getEvolutionSettings(supabase);
     if (!baseUrl || !apiKey) {
       return new Response(JSON.stringify({ error: "Evolution API not configured" }), {
@@ -327,6 +342,7 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      if (!(await canActFor(caller, conv.user_id, supabase))) return json({ error: "Forbidden" }, 403);
       const inactive = await inactiveCrmResponse(supabase, conv.user_id, corsHeaders);
       if (inactive) return inactive;
       let inst: { id: string; name: string; user_id: string } | null = null;

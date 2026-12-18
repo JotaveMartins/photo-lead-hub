@@ -60,7 +60,7 @@ function loadWebhook(instanceRow: unknown) {
   };
   const source = ts.transpileModule(readFileSync("supabase/functions/evolution-webhook/index.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(source, {
-    exports: {}, Response, fetch: fetchMock, crypto, AbortSignal,
+    exports: {}, Response, URL, fetch: fetchMock, crypto, AbortSignal,
     require: (name: string) => name.includes("whatsapp-time") ? { whatsappSentAt } : name.includes("media-limits") ? mediaLimits : name.includes("qrcode") ? {} : { createClient: () => ({ from, storage: { from: () => ({}) } }) },
     Deno: { env: { get: () => "synthetic" }, serve: (fn: typeof handler) => { handler = fn; } },
     console: { log: vi.fn(), error: vi.fn(), warn: vi.fn() },

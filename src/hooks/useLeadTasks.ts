@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { getLocalDateStr as toLocalDateStr } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -50,12 +51,15 @@ export const useAllTasks = () => {
     queryKey: ["lead_tasks", "all", effectiveUserId],
     queryFn: async () => {
       if (!effectiveUserId) return [];
-      const { data, error } = await supabase
-        .from("lead_tasks")
-        .select("*, leads(nome, whatsapp), clientes(nome, whatsapp)")
-        .eq("user_id", effectiveUserId)
-        .order("due_date", { ascending: true });
-      if (error) throw error;
+      const data = await fetchAllRows((from, to) =>
+        supabase
+          .from("lead_tasks")
+          .select("*, leads(nome, whatsapp), clientes(nome, whatsapp)")
+          .eq("user_id", effectiveUserId)
+          .order("due_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
       return data as (LeadTask & { leads: { nome: string; whatsapp: string } | null; clientes: { nome: string; whatsapp: string } | null })[];
     },
     enabled: !!effectiveUserId,
