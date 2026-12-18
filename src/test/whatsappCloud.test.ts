@@ -129,6 +129,14 @@ describe("Cadastro Incorporado no navegador", () => {
     expect(readEmbeddedSignupMessage("https://facebook.com.evil.test", JSON.stringify(finish)).kind).toBe("ignore");
     expect(readEmbeddedSignupMessage("https://evil.test", finish).kind).toBe("ignore");
   });
+  it("aceita o formato v5, com a conta em messaging_account_ids", () => {
+    const v5 = { type: "WA_EMBEDDED_SIGNUP", event: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", data: { messaging_account_ids: ["77"], is_on_biz_app: true } };
+    expect(readEmbeddedSignupMessage("https://www.facebook.com", v5)).toEqual({
+      kind: "finish", data: { waba_id: "77", phone_number_id: "", business_id: null, event: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" },
+    });
+    const several = { ...v5, data: { messaging_account_ids: ["77", "88"] } };
+    expect(readEmbeddedSignupMessage("https://www.facebook.com", several).kind).toBe("ignore");
+  });
   it("reconhece cancelamento e ignora outras mensagens", () => {
     expect(readEmbeddedSignupMessage("https://www.facebook.com", { type: "WA_EMBEDDED_SIGNUP", event: "CANCEL", data: { current_step: "PHONE" } }))
       .toEqual({ kind: "cancel", step: "PHONE", error: null });

@@ -29,7 +29,7 @@ export function readEmbeddedSignupMessage(origin: string, raw: unknown): Embedde
   let host = "";
   try { host = new URL(origin).hostname; } catch { return { kind: "ignore" }; }
   if (host !== "facebook.com" && !host.endsWith(".facebook.com")) return { kind: "ignore" };
-  type SignupMessage = { type?: string; event?: string; data?: Record<string, string | undefined> };
+  type SignupMessage = { type?: string; event?: string; data?: Record<string, unknown> };
   let msg: SignupMessage | null = raw as SignupMessage;
   if (typeof raw === "string") {
     try { msg = JSON.parse(raw) as SignupMessage; } catch { return { kind: "ignore" }; }
@@ -37,19 +37,24 @@ export function readEmbeddedSignupMessage(origin: string, raw: unknown): Embedde
   if (!msg || typeof msg !== "object" || msg.type !== "WA_EMBEDDED_SIGNUP") return { kind: "ignore" };
   const event = String(msg.event ?? "");
   const data = msg.data ?? {};
-  if (event.startsWith("FINISH") && data.waba_id) {
+  // No cadastro v5 a Meta pode mandar a conta em messaging_account_ids em vez de waba_id.
+  const accountIds = Array.isArray(data.messaging_account_ids) ? data.messaging_account_ids : [];
+  const wabaId = data.waba_id ? String(data.waba_id) : accountIds.length === 1 ? String(accountIds[0]) : "";
+  if (event.startsWith("FINISH") && wabaId) {
     return {
       kind: "finish",
       data: {
-        waba_id: String(data.waba_id),
-        phone_number_id: String(data.phone_number_id ?? ""),
+        waba_id: wabaId,
+        phone_number_id: data.phone_number_id ? String(data.phone_number_id) : "",
         business_id: data.business_id ? String(data.business_id) : null,
         event,
       },
     };
   }
   if (event === "CANCEL" || event === "ERROR") {
-    return { kind: "cancel", step: data.current_step ?? null, error: data.error_message ?? null };
+    const step = typeof data.current_step === "string" ? data.current_step : null;
+    const error = typeof data.error_message === "string" ? data.error_message : null;
+    return { kind: "cancel", step, error };
   }
   return { kind: "ignore" };
 }
@@ -126,7 +131,8 @@ export async function runEmbeddedSignup(): Promise<EmbeddedSignupOutcome> {
       config_id: META_WA_CONFIG_ID,
       response_type: "code",
       override_default_response_type: true,
-      extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
+      // Cadastro v5: a coexistência com o app WhatsApp Business já vem ligada por padrão.
+      extras: { setup: {}, version: "v5" },
     });
     // Se a janela fechar sem a mensagem da Meta, desiste depois de um tempo.
     setTimeout(() => finish(new Error("A Meta não confirmou a conexão. Tente de novo.")), 3 * 60_000);
