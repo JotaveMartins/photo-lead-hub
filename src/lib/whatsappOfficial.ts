@@ -4,9 +4,9 @@
 
 export const META_APP_ID = "1579545810416915";
 export const META_GRAPH_VERSION = "v25.0";
-// Preencher com o id da configuração "Cadastro Incorporado do WhatsApp" do Login do Facebook
-// para Empresas assim que a Meta liberar a variação no painel do app.
-export const META_WA_CONFIG_ID = "";
+// Configuração "Cadastro Incorporado do WhatsApp" (Login do Facebook para Empresas), token de 60 dias
+// renovado todo dia pelo whatsapp-cloud-token-refresh.
+export const META_WA_CONFIG_ID = "1721391416045540";
 // Enquanto false, só administradores veem a conexão oficial (fase de teste).
 export const WHATSAPP_OFFICIAL_FOR_CLIENTS = false;
 

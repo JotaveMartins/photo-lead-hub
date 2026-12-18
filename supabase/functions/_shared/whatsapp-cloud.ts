@@ -228,3 +228,13 @@ export function friendlyCloudError(errorBody: any): string {
   const detail = err.error_user_msg || err.message || "erro desconhecido";
   return `A Meta recusou o envio: ${detail}`;
 }
+
+// Tokens do Cadastro Incorporado vencem em 60 dias; renova quando faltam até 15.
+export const REFRESH_WINDOW_DAYS = 15;
+export function tokenNeedsRefresh(expiresAt: string | null | undefined, now: Date): boolean {
+  if (!expiresAt) return false; // token sem validade não precisa renovar
+  const t = Date.parse(expiresAt);
+  if (!Number.isFinite(t)) return true;
+  if (t <= now.getTime()) return false; // já venceu: só reconectando
+  return t - now.getTime() <= REFRESH_WINDOW_DAYS * 86_400_000;
+}

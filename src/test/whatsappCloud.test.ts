@@ -300,3 +300,46 @@ describe("send-whatsapp-message pelo WhatsApp oficial", () => {
     expect(JSON.parse((fetchMock.mock.calls[1] as any[])[1].body)).toMatchObject({ type: "document", document: { id: "MEDIA1", filename: "a.pdf" } });
   });
 });
+
+describe("Renovação do token do WhatsApp oficial", () => {
+  const now = new Date("2026-12-18T12:00:00Z");
+  const inDays = (d: number) => new Date(now.getTime() + d * 86_400_000).toISOString();
+  it("renova só quando faltam 15 dias ou menos e o token ainda vale", () => {
+    expect(cloud.tokenNeedsRefresh(inDays(30), now)).toBe(false);
+    expect(cloud.tokenNeedsRefresh(inDays(15), now)).toBe(true);
+    expect(cloud.tokenNeedsRefresh(inDays(1), now)).toBe(true);
+    expect(cloud.tokenNeedsRefresh(inDays(-1), now)).toBe(false);
+    expect(cloud.tokenNeedsRefresh(null, now)).toBe(false);
+  });
+
+  it("recusa chamada sem o segredo do agendamento e renova pelo endpoint da Meta", async () => {
+    const db = fakeDb({ whatsapp_cloud_accounts: [
+      { instance_id: "a", access_token: "velho", token_expires_at: new Date(Date.now() + 5 * 86_400_000).toISOString() },
+      { instance_id: "b", access_token: "novo", token_expires_at: new Date(Date.now() + 50 * 86_400_000).toISOString() },
+    ] });
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ access_token: "renovado", expires_in: 5183944 }), { status: 200 }));
+    const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, WHATSAPP_APP_ID: "1", WHATSAPP_APP_SECRET: "s" };
+    let handler: (req: Request) => Promise<Response>;
+    let cronOk = false;
+    runInNewContext(transpile(join(process.cwd(), "supabase/functions/whatsapp-cloud-token-refresh/index.ts")), {
+      exports: {},
+      require: (mod: string) =>
+        mod.includes("whatsapp-cloud.ts") ? cloud
+          : mod.includes("cron-auth.ts") ? { authenticateCronRequest: () => (cronOk ? null : new Response("Unauthorized", { status: 401 })) }
+          : { createClient: () => db.client },
+      Deno: { env: { get: (k: string) => (env as Record<string, string>)[k] }, serve: (fn: typeof handler) => { handler = fn; } },
+      fetch: fetchMock, Request, Response, URL, JSON, AbortSignal: { timeout: () => undefined }, Date, Number, console: { error: vi.fn(), log: vi.fn() },
+    });
+    const post = () => new Request("https://x/f", { method: "POST" });
+    expect((await handler!(post())).status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+    cronOk = true;
+    const res = await handler!(post());
+    expect(await res.json()).toMatchObject({ results: [{ instance_id: "a", status: "refreshed" }] });
+    const url = new URL((fetchMock.mock.calls[0] as unknown as [string])[0]);
+    expect(url.searchParams.get("grant_type")).toBe("fb_exchange_token");
+    expect(url.searchParams.get("set_token_expires_in_60_days")).toBe("true");
+    expect(url.searchParams.get("fb_exchange_token")).toBe("velho");
+    expect(db.calls.find((c) => c.op === "update")?.payload).toMatchObject({ access_token: "renovado" });
+  });
+});
