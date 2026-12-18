@@ -87,7 +87,11 @@ Deno.serve(async (req) => {
     const tokenResp = await fetch(tokenUrl.toString());
     const tokenJson = await tokenResp.json().catch(() => ({}));
     if (!tokenResp.ok || !tokenJson?.access_token) {
-      console.error("cloud-connect: troca do código falhou", tokenResp.status, tokenJson?.error?.message);
+      const metaMsg = String(tokenJson?.error?.message ?? "");
+      console.error("cloud-connect: troca do código falhou", tokenResp.status, metaMsg);
+      if (/client secret|client_id|app id/i.test(metaMsg)) {
+        return json({ error: "A chave secreta do app da Meta salva no servidor (WHATSAPP_APP_SECRET) não confere com o app. Atualize o segredo e tente de novo." }, 503);
+      }
       return json({ error: "A Meta não aceitou o código de conexão. Ele vale só 30 segundos: tente conectar de novo." }, 400);
     }
     const accessToken: string = tokenJson.access_token;
