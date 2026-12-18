@@ -60,6 +60,9 @@ const DEFAULT_COVER_BY_TRACK: Record<string, string> = {
   vendas: "vendas",
   clientes: "clientes",
   financeiro: "financeiro",
+  "treinamento comercial": "treinamento-comercial",
+  "scripts - fotografia": "scripts",
+  "scripts - ativação de marca": "scripts",
 };
 
 /** Capa padrão que acompanha o código, usada quando o módulo não tem capa enviada pela administração. */
