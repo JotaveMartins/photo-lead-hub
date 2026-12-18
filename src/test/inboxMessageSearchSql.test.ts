@@ -34,6 +34,7 @@ const db = async () => {
   const pg = new PGlite();
   await pg.exec(setup);
   await pg.exec(readFileSync("drizzle/migrations/0036_inbox_message_search.sql", "utf8"));
+  await pg.exec(readFileSync("drizzle/migrations/0038_inbox_message_search_fast.sql", "utf8"));
   const search = async (caller: string | null, owner: string, term: string) => {
     await pg.query("delete from public.session_user_id");
     if (caller) await pg.query("insert into public.session_user_id values ($1)", [caller]);
@@ -75,5 +76,12 @@ describe("search_inbox_messages", () => {
       has_function_privilege('anon', 'public.search_inbox_messages(uuid, text)', 'execute') as anon,
       has_function_privilege('authenticated', 'public.search_inbox_messages(uuid, text)', 'execute') as auth`);
     expect(rows[0]).toEqual({ anon: false, auth: true });
+  });
+
+  it("keeps the normalizer inlinable (no fixed search_path), so big accounts stay fast", async () => {
+    const { pg } = await db();
+    const { rows } = await pg.query<{ proconfig: string[] | null; provolatile: string }>(
+      "select proconfig, provolatile from pg_proc where proname = 'inbox_search_normalize'");
+    expect(rows).toEqual([{ proconfig: null, provolatile: "i" }]);
   });
 });

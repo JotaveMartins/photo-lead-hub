@@ -267,6 +267,13 @@
       "when": 1797602488623,
       "tag": "0037_apply_pending_inbox_message_search",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797606000000,
+      "tag": "0038_inbox_message_search_fast",
+      "breakpoints": true
     }
   ]
 }
