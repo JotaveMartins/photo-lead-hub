@@ -2982,7 +2982,6 @@ export type Database = {
           instance_key: string | null
           name: string
           phone_number: string | null
-          provider: string
           qr_code: string | null
           qr_code_updated_at: string | null
           status: string | null
@@ -2998,7 +2997,6 @@ export type Database = {
           instance_key?: string | null
           name: string
           phone_number?: string | null
-          provider?: string
           qr_code?: string | null
           qr_code_updated_at?: string | null
           status?: string | null
@@ -3013,7 +3011,6 @@ export type Database = {
           instance_key?: string | null
           name?: string
           phone_number?: string | null
-          provider?: string
           qr_code?: string | null
           qr_code_updated_at?: string | null
           status?: string | null
