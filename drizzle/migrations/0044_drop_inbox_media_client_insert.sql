@@ -1,0 +1,1 @@
+drop policy if exists "inbox-media service insert" on storage.objects;
