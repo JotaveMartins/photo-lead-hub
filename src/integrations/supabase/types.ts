@@ -23,6 +23,7 @@ export type Database = {
           module: string
           pdf: string | null
           position: number
+          published: boolean
           section: string | null
           title: string
           track: string
@@ -37,6 +38,7 @@ export type Database = {
           module: string
           pdf?: string | null
           position?: number
+          published?: boolean
           section?: string | null
           title: string
           track: string
@@ -50,6 +52,7 @@ export type Database = {
           module?: string
           pdf?: string | null
           position?: number
+          published?: boolean
           section?: string | null
           title?: string
           track?: string
@@ -84,6 +87,25 @@ export type Database = {
           },
         ]
       }
+      academy_settings: {
+        Row: {
+          banner: string | null
+          id: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          banner?: string | null
+          id?: boolean
+          updated_at?: string
+        }
+        Update: {
+          banner?: string | null
+          id?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       academy_students: {
         Row: {
           modules: string[]
@@ -100,6 +122,31 @@ export type Database = {
           modules?: string[]
           project_start?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      academy_tracks: {
+        Row: {
+          cover: string | null
+          module: string
+          name: string
+          position: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cover?: string | null
+          module: string
+          name: string
+          position?: number
+          updated_at?: string
+        }
+        Update: {
+          cover?: string | null
+          module?: string
+          name?: string
+          position?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -3080,6 +3127,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      purge_old_webhook_logs: {
+        Args: { p_batch?: number; p_keep_days?: number }
+        Returns: number
       }
       reopen_gallery_selection: {
         Args: { _gallery_id: string }
