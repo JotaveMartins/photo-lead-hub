@@ -360,6 +360,14 @@ describe("whatsapp-cloud-connect", () => {
     expect(JSON.parse(String(sub[1].body))).toMatchObject({ override_callback_uri: CALLBACK });
   });
 
+  it("com só o waba_id (FINISH atual da Meta), usa o único número da conta", async () => {
+    const db = fakeDb({ whatsapp_cloud_accounts: [], whatsapp_instances: [] });
+    const fetchMock = meta({ "111111": { phones: [{ id: "222222", display: "+55 81 1" }] } });
+    const res = await loadFunction("whatsapp-cloud-connect", db, fetchMock, ENV)(req({ code: "c", waba_id: "111111", phone_number_id: "" }));
+    expect(res.status).toBe(200);
+    expect(db.calls.find((c) => c.table === "whatsapp_cloud_accounts" && c.op === "upsert")!.payload).toMatchObject({ waba_id: "111111", phone_number_id: "222222" });
+  });
+
   it("sem os ids, recusa quando há mais de um número e ignora WABAs reservadas", async () => {
     const db = fakeDb({ whatsapp_cloud_accounts: [], whatsapp_instances: [] });
     const fetchMock = meta({

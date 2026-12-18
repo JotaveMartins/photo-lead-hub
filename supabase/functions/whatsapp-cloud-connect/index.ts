@@ -78,8 +78,9 @@ Deno.serve(async (req) => {
 
     // A janela da Meta às vezes devolve só o código, sem os ids (a mensagem FINISH não chega).
     // Nesse caso os ids são descobertos abaixo, pelo próprio token.
-    const idsSent = waba_id || phone_number_id;
-    if (typeof code !== "string" || !code || (idsSent && (!isGraphId(waba_id) || !isGraphId(phone_number_id)))) {
+    // Na versão atual do Cadastro Incorporado, o FINISH da coexistência traz só o waba_id.
+    const idsSent = Boolean(waba_id);
+    if (typeof code !== "string" || !code || (idsSent && !isGraphId(waba_id)) || (phone_number_id && !isGraphId(phone_number_id))) {
       return json({ error: "Dados do cadastro da Meta incompletos. Tente conectar de novo." }, 400);
     }
 
@@ -119,7 +120,18 @@ Deno.serve(async (req) => {
     // 1b. Sem ids da janela: usa só as WABAs que a pessoa compartilhou NESTE login (granular_scopes)
     // e exige exatamente um número em coexistência, para nunca escolher um número por engano.
     let wabaId: string = idsSent ? waba_id : "";
-    let phoneId: string = idsSent ? phone_number_id : "";
+    let phoneId: string = idsSent && phone_number_id ? phone_number_id : "";
+    if (idsSent && !phoneId) {
+      // Só a WABA veio: usa o único número em coexistência dela.
+      const r = await graph(`${wabaId}/phone_numbers?fields=id,display_phone_number,is_on_biz_app`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return json({ error: friendlyCloudError(j) }, 400);
+      const list = (j?.data ?? []).filter((p: any) => p?.is_on_biz_app !== false);
+      if (list.length !== 1) {
+        return json({ error: list.length ? `Essa conta do WhatsApp tem mais de um número (${list.map((p: any) => p.display_phone_number).join(", ")}). Conecte de novo escolhendo só um.` : "Essa conta do WhatsApp não tem número do app WhatsApp Business." }, 409);
+      }
+      phoneId = String(list[0].id);
+    }
     if (!idsSent) {
       const dbg = await fetch(`${GRAPH_BASE}/debug_token?input_token=${encodeURIComponent(accessToken)}`, {
         headers: { Authorization: `Bearer ${appId}|${appSecret}` },
