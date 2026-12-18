@@ -397,7 +397,7 @@ async function uploadImage(folder: "covers" | "banner", file: File) {
   return (await read(coversBucket().upload(path, file, { contentType: file.type, cacheControl: "31536000" }))).path;
 }
 
-/** Banner da página inicial e capa (3:4) de cada módulo, como na vitrine da Kiwify. */
+/** Banner da página inicial e capa (2:3) de cada módulo, como na vitrine da Kiwify. */
 function Covers({
   lessons,
   tracks,
@@ -490,7 +490,7 @@ function Covers({
             <div className="border-b border-border px-4 py-3">
               <h3 className="font-semibold">{m.name}</h3>
               <p className="text-xs text-muted-foreground">
-                Capas verticais (3:4), por exemplo 600 x 800 px. A ordem define a posição na fileira.
+                Capas verticais (2:3), por exemplo 1024 x 1536 px. A ordem define a posição na fileira.
               </p>
             </div>
             {!groups.length ? (
@@ -512,7 +512,7 @@ function Covers({
                     });
                   return (
                     <li key={key} className="flex flex-wrap items-center gap-4 px-4 py-3 text-sm">
-                      <div className="flex aspect-[3/4] w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
+                      <div className="flex aspect-[2/3] w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
                         {url ? (
                           <img src={url} alt={`Capa de ${g.name}`} className="h-full w-full object-cover" />
                         ) : (

@@ -45,6 +45,31 @@ export const MISSING_SCHEMA = ["PGRST202", "PGRST205", "42P01", "42883"];
 export const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+const DEFAULT_COVERS = import.meta.glob("@/assets/academy-capas/*.webp", {
+  eager: true,
+  import: "default",
+}) as Record<string, string>;
+
+const DEFAULT_COVER_BY_TRACK: Record<string, string> = {
+  "termos primordiais": "termos-primordiais",
+  "o que é resultado?": "o-que-e-resultado",
+  "acompanhamento de metas": "acompanhamento-de-metas",
+  "4 alavancas de crescimento": "4-alavancas",
+  "crm é obrigatório!": "crm-e-obrigatorio",
+  "boas-vindas": "boas-vindas",
+  vendas: "vendas",
+  clientes: "clientes",
+  financeiro: "financeiro",
+};
+
+/** Capa padrão que acompanha o código, usada quando o módulo não tem capa enviada pela administração. */
+export function defaultCover(trackName: string) {
+  const file = DEFAULT_COVER_BY_TRACK[trackName.trim().toLowerCase()];
+  if (!file) return null;
+  const key = Object.keys(DEFAULT_COVERS).find((k) => k.endsWith(`/${file}.webp`));
+  return key ? DEFAULT_COVERS[key] : null;
+}
+
 /** Endereço público de uma capa ou banner do bucket academy-covers. */
 export function coverUrl(path: string | null | undefined) {
   if (!path) return null;

@@ -38,6 +38,7 @@ import {
   academyDb,
   bucket,
   coverUrl,
+  defaultCover,
   dueDate,
   moduleName,
   read,
@@ -437,10 +438,13 @@ function Home({
 }
 
 function Cover({ group, className }: { group: TrackGroup; className?: string }) {
-  const url = coverUrl(group.cover);
+  const uploaded = coverUrl(group.cover);
+  const fallback = defaultCover(group.name);
+  const [failed, setFailed] = useState(false);
+  const url = uploaded && !failed ? uploaded : fallback;
   const [broken, setBroken] = useState(false);
   if (url && !broken) {
-    return <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} className={cn("h-full w-full object-cover", className)} />;
+    return <img src={url} alt="" loading="lazy" onError={() => (url === uploaded && fallback ? setFailed(true) : setBroken(true))} className={cn("h-full w-full object-cover", className)} />;
   }
   return (
     <div
@@ -480,7 +484,7 @@ function TrackCard({
       aria-label={locked ? `${group.name} (bloqueado)` : soon ? `${group.name} (em breve)` : group.name}
       className="group w-[150px] shrink-0 snap-start text-left sm:w-[190px] lg:w-[230px]"
     >
-      <span className="relative block aspect-[3/4] overflow-hidden rounded-xl border border-border bg-card transition-all duration-200 group-enabled:group-hover:-translate-y-1 group-enabled:group-hover:border-primary/70 group-enabled:group-hover:shadow-glow">
+      <span className="relative block aspect-[2/3] overflow-hidden rounded-xl border border-border bg-card transition-all duration-200 group-enabled:group-hover:-translate-y-1 group-enabled:group-hover:border-primary/70 group-enabled:group-hover:shadow-glow">
         <Cover group={group} className={cn(locked && "opacity-40 grayscale", soon && "opacity-60")} />
         {soon && (
           <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2 py-0.5 text-[11px] font-medium text-primary">
@@ -613,7 +617,7 @@ function LessonView({
                     aria-expanded={isOpen}
                     className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50"
                   >
-                    <span className="block aspect-[3/4] w-9 shrink-0 overflow-hidden rounded-md border border-border">
+                    <span className="block aspect-[2/3] w-9 shrink-0 overflow-hidden rounded-md border border-border">
                       <Cover group={g} className="[&>span]:text-[8px]" />
                     </span>
                     <span className="min-w-0 flex-1">
