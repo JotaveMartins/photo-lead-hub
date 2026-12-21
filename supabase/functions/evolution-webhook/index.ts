@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { whatsappSentAt } from "../_shared/whatsapp-time.ts";
 import { buildQrDataUrl } from "../_shared/qrcode.ts";
 import { declaredFileLength, isOverMediaLimit, mediaLimitBytes, overLimitBody } from "../_shared/media-limits.ts";
+import { adReferralColumns, extractEvolutionAdReferral } from "../_shared/meta-conversions.ts";
 
 // Media is fetched after Evolution already got its 200, so a slow download never
 // holds up the next messages. Still capped so a stuck download frees the worker.
@@ -558,6 +559,17 @@ Deno.serve(async (req) => {
           .from("inbox_conversations")
           .update(updates)
           .eq("id", conversation.id);
+      }
+
+      // Lead que veio de anúncio de clique para o WhatsApp: guarda o clique (ctwa_clid) na conversa,
+      // para o CRM avisar a Meta quando o lead for qualificado (meta-conversions).
+      if (!key.fromMe && !isGroup) {
+        const adRef = extractEvolutionAdReferral(data);
+        if (adRef && adRef.ctwaClid !== conversation.ad_ctwa_clid) {
+          const adCols = adReferralColumns(adRef, sentAt ?? receivedAt);
+          await supabase.from("inbox_conversations").update(adCols).eq("id", conversation.id);
+          Object.assign(conversation, adCols);
+        }
       }
 
       // 3. Download inbound media and store permanently in Supabase Storage
