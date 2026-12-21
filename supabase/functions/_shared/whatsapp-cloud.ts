@@ -1,6 +1,5 @@
 // WhatsApp oficial (Cloud API da Meta): regras puras, sem banco e sem rede.
 // Usado por whatsapp-cloud-webhook, whatsapp-cloud-connect e send-whatsapp-message.
-import { type AdReferral, extractCloudAdReferral } from "./meta-conversions.ts";
 
 export const GRAPH_VERSION = "v25.0";
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
@@ -45,8 +44,6 @@ export interface CloudInboxMessage {
   mediaId: string | null;
   mimeType: string | null;
   filename: string | null;
-  // Clique do anúncio de clique para o WhatsApp (messages[].referral), só em mensagens recebidas.
-  adReferral?: AdReferral | null;
 }
 
 export interface CloudStatus {
@@ -128,11 +125,9 @@ export function parseCloudWebhook(payload: any): ParsedCloudWebhook {
         for (const m of value.messages ?? []) {
           if (!m?.id) continue;
           const contact = digitsOnly(m.from);
-          const adReferral = extractCloudAdReferral(m);
           out.messages.push({
             phoneNumberId, id: String(m.id), direction: "inbound", contact,
             contactName: names.get(contact) ?? null, timestamp: toIso(m.timestamp), ...readContent(m),
-            ...(adReferral ? { adReferral } : {}),
           });
         }
         for (const s of value.statuses ?? []) {

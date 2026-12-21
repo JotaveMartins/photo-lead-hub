@@ -18,7 +18,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { GRAPH_BASE, isValidMetaSignature, parseCloudWebhook } from "../_shared/whatsapp-cloud.ts";
 import { mediaLimitBytes, overLimitBody } from "../_shared/media-limits.ts";
 import { decideAiStart } from "../_shared/ai-conversation.ts";
-import { adReferralColumns } from "../_shared/meta-conversions.ts";
 
 const MEDIA_DOWNLOAD_TIMEOUT_MS = 20_000;
 const MIME_TO_EXT: Record<string, string> = {
@@ -139,13 +138,6 @@ async function saveMessage(db: any, account: any, msg: any, receivedAt: string) 
       updates.contact_name = msg.contactName;
     }
     await db.from("inbox_conversations").update(updates).eq("id", conversation.id);
-  }
-
-  // Lead que veio de anúncio de clique para o WhatsApp: guarda o clique para o envio à Meta.
-  if (!outbound && msg.adReferral && msg.adReferral.ctwaClid !== conversation.ad_ctwa_clid) {
-    const adCols = adReferralColumns(msg.adReferral, msg.timestamp ?? receivedAt);
-    await db.from("inbox_conversations").update(adCols).eq("id", conversation.id);
-    Object.assign(conversation, adCols);
   }
 
   // 2. Mensagem, sem duplicar (a Meta pode reenviar o mesmo evento).

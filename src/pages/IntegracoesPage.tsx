@@ -7,8 +7,6 @@ import { Label } from "@/components/ui/label";
 import { useIntegrationSettings, useSaveIntegrationSettings } from "@/hooks/useIntegrationSettings";
 import GoogleCalendarCard from "@/components/integracoes/GoogleCalendarCard";
 import InstagramCard from "@/components/integracoes/InstagramCard";
-import MetaConversionsCard from "@/components/integracoes/MetaConversionsCard";
-import { useUserRole } from "@/hooks/useUserRole";
 
 const MaskedInput = ({
   value,
@@ -54,7 +52,6 @@ const IntegracoesPage = () => {
   const { t } = useReviewLocale();
   const { data: settings, isLoading } = useIntegrationSettings();
   const save = useSaveIntegrationSettings();
-  const { isAdmin } = useUserRole();
 
   const [asaasKey, setAsaasKey] = useState("");
 
@@ -142,7 +139,6 @@ const IntegracoesPage = () => {
 
       <GoogleCalendarCard />
       <InstagramCard />
-      {isAdmin && <MetaConversionsCard />}
     </div>
   );
 };
