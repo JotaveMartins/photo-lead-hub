@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { PieChart as PieIcon } from "lucide-react";
 import type { ReportLead } from "@/hooks/useReportData";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 const COLORS = [
   "hsl(142, 76%, 46%)",
@@ -62,16 +63,8 @@ function ChartCard({ title, data }: { title: string; data: { name: string; venda
                     <Cell key={i} fill={COLORS[i % COLORS.length]} stroke="hsl(var(--card))" strokeWidth={2} />
                   ))}
                 </Pie>
-                <Tooltip
+                <Tooltip {...chartTooltipProps}
                   formatter={(v: number, _n, item: any) => [`${fmt(v)} (${item.payload.vendas} venda${item.payload.vendas > 1 ? "s" : ""})`, item.payload.name]}
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                    color: "hsl(var(--foreground))",
-                  }}
-                  itemStyle={{ color: "hsl(var(--foreground))" }}
-                  labelStyle={{ color: "hsl(var(--foreground))" }}
                 />
               </PieChart>
             </ResponsiveContainer>

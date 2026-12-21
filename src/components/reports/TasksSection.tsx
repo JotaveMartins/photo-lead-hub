@@ -1,5 +1,6 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { CheckCircle2, Clock, AlertTriangle, ListTodo } from "lucide-react";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 interface TasksSectionProps {
   total: number;
@@ -48,15 +49,7 @@ const TasksSection = (props: TasksSectionProps) => {
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis dataKey="date" stroke="hsl(var(--muted-foreground))" tick={{ fontSize: 11 }} />
               <YAxis stroke="hsl(var(--muted-foreground))" allowDecimals={false} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                  color: "hsl(var(--foreground))",
-                }}
-                itemStyle={{ color: "hsl(var(--foreground))" }}
-                labelStyle={{ color: "hsl(var(--foreground))" }}
+              <Tooltip {...chartTooltipProps}
               />
               <Bar dataKey="count" name="Concluídas" fill="hsl(173, 80%, 60%)" radius={[3, 3, 0, 0]} />
             </BarChart>

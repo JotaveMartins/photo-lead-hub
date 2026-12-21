@@ -9,6 +9,7 @@ import { useCobrancas, useAllCobrancas } from "@/hooks/useCobrancas";
 import { useDespesas } from "@/hooks/useDespesas";
 import { useNavigate } from "react-router-dom";
 import { PieChart as RechartsPie, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 const FinanceiroResumoPage = () => {
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -230,18 +231,11 @@ const FinanceiroResumoPage = () => {
                         <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip
+                    <Tooltip {...chartTooltipProps}
                       formatter={(value: number, name: string) => {
                         const pct = totalDespesas > 0 ? ((value / totalDespesas) * 100).toFixed(1) : "0";
                         return [`${fmt(value)} (${pct}%)`, name];
                       }}
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                        color: "hsl(var(--foreground))",
-                      }}
-                      itemStyle={{ color: "hsl(var(--foreground))" }}
                       labelStyle={{ display: "none" }}
                     />
                   </RechartsPie>

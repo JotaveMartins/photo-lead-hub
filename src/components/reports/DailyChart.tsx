@@ -1,4 +1,5 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 interface DailyChartProps {
   data: { date: string; leads: number; propostas: number; ganhos: number }[];
@@ -17,15 +18,7 @@ const DailyChart = ({ data }: DailyChartProps) => {
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis dataKey="date" stroke="hsl(var(--muted-foreground))" tick={{ fontSize: 11 }} />
               <YAxis stroke="hsl(var(--muted-foreground))" allowDecimals={false} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                  color: "hsl(var(--foreground))",
-                }}
-                itemStyle={{ color: "hsl(var(--foreground))" }}
-                labelStyle={{ color: "hsl(var(--foreground))" }}
+              <Tooltip {...chartTooltipProps}
               />
               <Legend />
               <Bar dataKey="leads" name="Leads" fill="hsl(199, 89%, 48%)" radius={[3, 3, 0, 0]} />

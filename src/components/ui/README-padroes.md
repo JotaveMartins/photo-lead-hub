@@ -99,7 +99,12 @@ Conteúdo extra no rodapé (ex.: fluxo Lead Ganho): prop `extra`.
 Header empilha; CTA principal sempre visível; tabelas viram cards ou rolam horizontalmente; área de toque mínima 40px (`h-10`); modais com `max-h` e rolagem interna.
 
 ## 15. Ícones
-Somente Lucide. Botões só com ícone exigem `aria-label` (e `title` ou Tooltip).
+Somente Lucide. Botões só com ícone exigem `aria-label` e `Tooltip` (nunca o atributo `title`, que mostra o tooltip do navegador).
+
+## 15b. Tooltips e gráficos
+- Tooltip de interface: `Tooltip` + `TooltipTrigger asChild` + `TooltipContent` (`ui/tooltip`).
+- Tooltip de gráfico recharts: `<Tooltip {...chartTooltipProps} />` (`ui/chart-tooltip`); conteúdo próprio dentro de `ChartTooltipBox`. Mesmo visual do Avanzo OS.
+- Verificado por `npm run lint:ui` (ver AGENTS.md, "Padrões de UI").
 
 ## 16. Tipografia e espaçamento
 Inter (interface), Plus Jakarta Sans (`font-display`, títulos). Sem fontes novas. Manter `--radius`, `Card`, `border-border` e espaçamentos existentes.

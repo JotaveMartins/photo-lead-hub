@@ -1,0 +1,33 @@
+{
+  "avanzo-ui/no-native-title": [
+    "src/components/InboxTriggersConfig.tsx",
+    "src/components/LeadColorTagPicker.tsx",
+    "src/components/LeadsTable.tsx",
+    "src/components/LeadsTableDB.tsx",
+    "src/components/Sidebar.tsx",
+    "src/components/chat/InboxConversationDate.tsx",
+    "src/components/chat/MediaBubble.tsx",
+    "src/components/clientes/ClienteTable.tsx",
+    "src/components/financeiro/CobrancaTable.tsx",
+    "src/components/galerias/GalleryPhotoCard.tsx",
+    "src/components/galerias/GalleryUploader.tsx",
+    "src/components/integracoes/GoogleCalendarStatusBadge.tsx",
+    "src/components/leads/PipelineStagesSheet.tsx",
+    "src/components/reports/MetaAdsDetailsModal.tsx",
+    "src/components/reports/MetaAdsSection.tsx",
+    "src/components/reports/RevenueCompositionSection.tsx",
+    "src/components/studio/LayoutSelector.tsx",
+    "src/components/ui/sidebar.tsx",
+    "src/pages/AgendaPage.tsx",
+    "src/pages/AnunciosPage.tsx",
+    "src/pages/DespesasPage.tsx",
+    "src/pages/GaleriaDetailPage.tsx",
+    "src/pages/InicioPage.tsx"
+  ],
+  "no-restricted-globals": [
+    "src/components/equipe/EquipeSection.tsx"
+  ],
+  "no-restricted-properties": [
+    "src/components/whatsapp/WhatsAppBioLinkCard.tsx"
+  ]
+}

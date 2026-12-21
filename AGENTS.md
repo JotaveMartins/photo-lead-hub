@@ -19,3 +19,38 @@
 - whatsapp-cloud-token-refresh runs once a day via the managed HTTP schedule (cron-auth only) and renews the 60-day Embedded Signup tokens that expire within 15 days (grant_type=fb_exchange_token with set_token_expires_in_60_days); an expired token can't be renewed, so never pause this schedule while official numbers are connected.
 - ai-reply always calls OpenAI (OPENAI_API_KEY on the server, or the account's own OpenAI key) and never the Lovable AI gateway, so conversational AI never spends Lovable credits; it only answers conversations with ai_enabled = true in accounts with ai_config.is_active whose owner is admin (test phase), and gpt-5+ models go without temperature and max_tokens.
 - Leads qualificados para a Meta (Conversions API for Business Messaging): the webhooks save the ad click (ctwa_clid from Evolution externalAdReply or Cloud API referral) on inbox_conversations; the trigger enqueue_meta_conversion queues at most one event per lead and type (LeadSubmitted, QualifiedLead, Purchase) in meta_conversion_events, because Meta does not deduplicate these events; meta-conversions (verify_jwt = false) accepts only the managed HTTP schedule (cron-auth) or a user JWT for an account they own (admin for any) and sends with the Avanzo system user token in META_CAPI_ACCESS_TOKEN. meta_conversion_settings is readable by the owner but only admins write it, so a client can never point the Avanzo token at another account's dataset.
+
+# Padrões de UI
+
+Todo agente lê esta seção e `src/components/ui/README-padroes.md` (componentes obrigatórios, formulários, carregando, erro, vazio, mobile) antes de mexer em tela. Antes de criar algo visual, procure um componente existente e siga a tela de referência. Telas antigas fora do padrão não precisam ser refeitas agora, mas toda tela tocada sai no padrão. Textos do produto em português, sem travessão.
+
+| Caso | Use | Tela de referência |
+| --- | --- | --- |
+| Tooltip de ícone, botão ou texto | `Tooltip`, `TooltipTrigger asChild`, `TooltipContent` de `@/components/ui/tooltip` (o `TooltipProvider` já está no App). Nunca o atributo `title` (tooltip do navegador). | Ícones do card de lead em `src/components/KanbanBoard.tsx` (/leads) |
+| Tooltip de gráfico | `<Tooltip {...chartTooltipProps} formatter={...} />` de `@/components/ui/chart-tooltip`; conteúdo próprio só com `content={...}` dentro de `ChartTooltipBox`. Sem `contentStyle` ou cores manuais. É o mesmo visual do Avanzo OS. | `src/components/reports/DailyChart.tsx` (/relatorios) |
+| Gráfico | recharts dentro de `Card` + `ResponsiveContainer`; eixos com `stroke="hsl(var(--muted-foreground))"`; cores por token (`hsl(var(--primary))` e afins); valores em pt-BR e moeda BRL. | `src/components/reports/RevenueSection.tsx` e `src/pages/FinanceiroResumoPage.tsx` |
+| Card e KPI | `Card` de `@/components/ui/card`; KPI com `StatsCard` de `@/components/StatsCard`. | Cards do topo em `src/pages/Dashboard.tsx` |
+| Tabela | `Table` e afins de `@/components/ui/table`; no mobile vira card ou rola na horizontal. | `src/components/clientes/ClienteTable.tsx` (/clientes) |
+| Estado vazio | `EmptyState` de `@/components/ui/empty-state`. | README-padroes, seção 10 |
+| Carregando | `Skeleton`, `ListSkeleton` ou `ColumnsSkeleton`. | README-padroes, "Estados de carregamento e erro" |
+| Erro de consulta | `ErrorState` com `onRetry`. Erro nunca vira estado vazio. | Idem |
+| Botão | `Button` nas variantes `default`, `outline`, `ghost`, `destructive`; botão só com ícone leva `aria-label` e `Tooltip`. | README-padroes, seção 2 |
+| Status | `StatusBadge` de `@/components/ui/status-badge`. | README-padroes, seção 9 |
+| Confirmação e feedback | `AlertDialog` ou `ConfirmDialog`; `toast` do sonner. Nunca `window.confirm` ou `alert`. | README-padroes, seções 7 e 12 |
+| Cores | Somente tokens semânticos (README-padroes, seção 8). | Tema em `src/index.css` |
+
+Regras automáticas (`npm run lint:ui`, em `eslint.ui.config.js` e `eslint-rules/avanzo-ui.js`): bloqueiam `title` nativo, tooltip de gráfico fora de `chartTooltipProps`, `contentStyle` manual e `confirm`/`alert` do navegador. Arquivos antigos com desvio ficam em `eslint-rules/ui-legado.json` só como aviso (`npm run lint:ui:legado` lista todos).
+
+## Juiz de padrão visual (obrigatório antes de todo commit com mudança de tela)
+
+Quem escreve o código não aprova o próprio visual. Antes do commit:
+
+1. **Portão automático:** `npm run lint:ui` precisa passar sem erros (também roda dentro de `npm test`, em `src/test/padroes-ui.test.ts`). Nunca acrescente arquivos em `eslint-rules/ui-legado.json` nem desligue regra para passar; ao mexer numa tela antiga listada lá, corrija o desvio e tire o arquivo da lista.
+2. **Juiz:** abra um subagente novo (que não escreveu o código), passando só: o `git diff` da entrega, a seção "Padrões de UI" deste arquivo e, quando houver tela, prints da tela alterada e da tela de referência do mesmo tipo de componente (prévia da Lovable ou `npm run dev`; sem acesso, o juiz revisa pelo código). Não passe a sua opinião sobre a entrega. Use o pedido abaixo.
+3. **Veredito:** se vier REPROVADO, corrija cada item e chame um juiz novo com o diff atualizado. Depois de duas reprovações seguidas no mesmo ponto, pare e explique ao João qual é a dúvida de padrão. Só faça commit com APROVADO, e cite no resumo da entrega que o juiz aprovou.
+
+Pedido para o juiz:
+
+> Você é o juiz de padrão visual deste sistema. Não escreveu este código. Compare a mudança abaixo com o guia "Padrões de UI" e com os prints de referência. Para cada elemento visual novo ou alterado (tooltip, card, tabela, gráfico, estado vazio, carregando, erro, botão, badge, cores, textos), verifique se usa o componente e o visual de referência do guia, e se textos do produto estão em português sem travessão. Responda APROVADO, ou REPROVADO com uma lista de itens no formato `arquivo:linha: o que está fora do padrão -> como corrigir (componente de referência)`. Aponte só desvios de padrão e inconsistências visuais com o resto do sistema; não reescreva a lógica nem sugira melhorias fora do guia.
+
+Ao encontrar um caso que o guia não cobre, escolha a tela existente mais parecida como referência, documente o novo padrão na seção "Padrões de UI" no mesmo commit e, se der para detectar no código, crie a regra em `eslint-rules/avanzo-ui.js`.

@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:security": "node scripts/test-tenant-isolation.mjs"
+    "test:security": "node scripts/test-tenant-isolation.mjs",
+    "lint:ui": "eslint -c eslint.ui.config.js src --quiet",
+    "lint:ui:legado": "eslint -c eslint.ui.config.js src"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

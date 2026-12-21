@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { PieChart as RePieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { normalizeText } from "@/lib/utils";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 const CATEGORY_COLORS = ["hsl(var(--primary))", "hsl(var(--accent))", "#f59e0b", "#ef4444", "#10b981", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16", "#f97316"];
 
@@ -27,17 +28,6 @@ const PAYMENT_LABELS: Record<string, string> = {
   boleto: "Boleto",
   transferencia: "Transferência",
   dinheiro: "Dinheiro",
-};
-
-const tooltipStyle = {
-  contentStyle: {
-    backgroundColor: "hsl(var(--card))",
-    border: "1px solid hsl(var(--border))",
-    borderRadius: "8px",
-    color: "hsl(var(--foreground))",
-  },
-  itemStyle: { color: "hsl(var(--foreground))" },
-  labelStyle: { color: "hsl(var(--foreground))" },
 };
 
 const DespesasPage = () => {
@@ -275,7 +265,7 @@ const DespesasPage = () => {
                   <Pie data={byCategory} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name }) => name}>
                     {byCategory.map((_, i) => (<Cell key={i} fill={CATEGORY_COLORS[i % CATEGORY_COLORS.length]} />))}
                   </Pie>
-                  <Tooltip formatter={(v: number) => formatCurrency(v)} {...tooltipStyle} />
+                  <Tooltip {...chartTooltipProps} formatter={(v: number) => formatCurrency(v)} />
                 </RePieChart>
               </ResponsiveContainer>
             )}
@@ -295,7 +285,7 @@ const DespesasPage = () => {
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                   <XAxis type="number" tickFormatter={(v) => formatCurrency(v)} tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
                   <YAxis type="category" dataKey="name" width={90} tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-                  <Tooltip formatter={(v: number) => formatCurrency(v)} {...tooltipStyle} />
+                  <Tooltip {...chartTooltipProps} formatter={(v: number) => formatCurrency(v)} />
                   <Bar dataKey="value" fill="hsl(var(--primary))" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>

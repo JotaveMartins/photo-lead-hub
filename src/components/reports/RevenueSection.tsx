@@ -1,5 +1,6 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { DollarSign } from "lucide-react";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 interface RevenueSectionProps {
   total: number;
@@ -36,16 +37,8 @@ const RevenueSection = ({ total, ticketMedio, dailyData }: RevenueSectionProps) 
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis dataKey="date" stroke="hsl(var(--muted-foreground))" tick={{ fontSize: 11 }} />
               <YAxis stroke="hsl(var(--muted-foreground))" tickFormatter={(v) => `R$${v}`} />
-              <Tooltip
+              <Tooltip {...chartTooltipProps}
                 formatter={(v: number) => fmt(v)}
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                  color: "hsl(var(--foreground))",
-                }}
-                itemStyle={{ color: "hsl(var(--foreground))" }}
-                labelStyle={{ color: "hsl(var(--foreground))" }}
               />
               <Bar dataKey="receita" name="Receita" fill="hsl(142, 76%, 46%)" radius={[3, 3, 0, 0]} />
             </BarChart>

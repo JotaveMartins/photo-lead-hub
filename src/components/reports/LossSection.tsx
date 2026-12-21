@@ -1,5 +1,6 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { TrendingDown } from "lucide-react";
+import { chartTooltipProps } from "@/components/ui/chart-tooltip";
 
 interface LossSectionProps {
   totalLost: number;
@@ -25,16 +26,8 @@ const LossSection = ({ totalLost, byReason, onReasonClick }: LossSectionProps) =
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis type="number" stroke="hsl(var(--muted-foreground))" allowDecimals={false} />
               <YAxis type="category" dataKey="motivo" stroke="hsl(var(--muted-foreground))" width={140} tick={{ fontSize: 11 }} />
-              <Tooltip
+              <Tooltip {...chartTooltipProps}
                 formatter={(v: number, _: string, entry: any) => [`${v} (${entry.payload.percent.toFixed(1)}%)`, "Perdas"]}
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                  color: "hsl(var(--foreground))",
-                }}
-                itemStyle={{ color: "hsl(var(--foreground))" }}
-                labelStyle={{ color: "hsl(var(--foreground))" }}
               />
               <Bar
                 dataKey="count"
