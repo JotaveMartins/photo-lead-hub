@@ -66,7 +66,7 @@ const LgpdConsentDialog = ({ open, onOpenChange, required = false, initialMarket
           <DialogTitle className="text-xl">Termos de uso e privacidade</DialogTitle>
           <DialogDescription>
             {required
-              ? "Para continuar usando o CRM, leia e aceite como tratamos os seus dados, conforme a LGPD."
+              ? "Para continuar, leia e aceite como tratamos os seus dados, conforme a LGPD."
               : "Escolha se a sua empresa pode ser citada nos materiais da Avanzo Digital."}
           </DialogDescription>
         </DialogHeader>

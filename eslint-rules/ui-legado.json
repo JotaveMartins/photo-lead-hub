@@ -4,7 +4,6 @@
     "src/components/LeadColorTagPicker.tsx",
     "src/components/LeadsTable.tsx",
     "src/components/LeadsTableDB.tsx",
-    "src/components/Sidebar.tsx",
     "src/components/chat/InboxConversationDate.tsx",
     "src/components/chat/MediaBubble.tsx",
     "src/components/clientes/ClienteTable.tsx",

@@ -1,6 +1,6 @@
 import { useEffect, useState, FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ImageIcon, ImagePlus, Pencil, PlayCircle, Plus, Trash2, Users } from "lucide-react";
+import { BookOpen, ImageIcon, ImagePlus, Pencil, PlayCircle, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminAccountAccess } from "@/hooks/useAccountAccess";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import DatePickerField from "@/components/DatePickerField";
 import { DASHBOARD_ROUTES } from "@/components/DashboardLayout";
 import { cn } from "@/lib/utils";
 import { toVideoEmbed, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
+import NewStudentDialog from "./NewStudentDialog";
 import {
   AcademyModule,
   IMAGE_TYPES,
@@ -158,6 +159,7 @@ export function Administration({
 function Students() {
   const users = useAdminAccountAccess();
   const [id, select] = useState("");
+  const [creating, setCreating] = useState(false);
   const save = useSave();
   const enrollment = useQuery({
     queryKey: ["academy", "student", id],
@@ -194,12 +196,18 @@ function Students() {
 
   return (
     <section className="max-w-xl space-y-4 rounded-xl border border-border bg-card p-5">
-      <div>
-        <h3 className="font-semibold">Acesso e início do projeto</h3>
-        <p className="text-sm text-muted-foreground">
-          Libere as áreas de cada cliente. A data de início define o prazo de cada aula.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-60">
+          <h3 className="font-semibold">Acesso e início do projeto</h3>
+          <p className="text-sm text-muted-foreground">
+            Libere as áreas de cada aluno. A data de início define o prazo de cada aula. Quem não é cliente do CRM entra por Novo aluno.
+          </p>
+        </div>
+        <Button onClick={() => setCreating(true)}>
+          <UserPlus className="h-4 w-4" /> Novo aluno
+        </Button>
       </div>
+      <NewStudentDialog open={creating} onOpenChange={setCreating} onCreated={select} />
       <SearchSelect
         label="Aluno"
         options={options}

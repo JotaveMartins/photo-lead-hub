@@ -1,6 +1,6 @@
-import type { AccountAccess } from "@/lib/accountAccess";
+import { isAcademyOnly, type AccountAccess } from "@/lib/accountAccess";
 
-export type AccountSegment = "customers" | "trials" | "internal" | "unclassified";
+export type AccountSegment = "customers" | "trials" | "students" | "internal" | "unclassified";
 export type UsagePopulation = "customers" | "trials";
 export interface AccountDescriptor {
   userId: string;
@@ -11,7 +11,7 @@ export interface AccountDescriptor {
   createdAt: string | null;
   adAccountId?: string | null;
 }
-export const accountSegmentLabel = (segment: AccountSegment) => ({ customers: "Cliente", trials: "Teste grátis", internal: "Conta interna", unclassified: "Não classificada" })[segment];
+export const accountSegmentLabel = (segment: AccountSegment) => ({ customers: "Cliente", trials: "Teste grátis", students: "Aluno da Academy", internal: "Conta interna", unclassified: "Não classificada" })[segment];
 
 /** Membership is explicit, never inferred from names, email or usage volume. */
 export const describeAccount = (input: {
@@ -21,6 +21,7 @@ export const describeAccount = (input: {
   const access = input.access ?? null;
   const segment: AccountSegment = access?.status === "admin" || input.tester ? "internal"
     : access?.mode === "trial" ? "trials"
+    : access?.mode === "academy" ? "students"
     : access?.mode === "legacy" || access?.mode === "manual" ? "customers" : "unclassified";
   return { userId: input.userId, access, segment, blocked: input.blocked === true || access?.status === "blocked",
     basic: input.basic === true, createdAt: input.createdAt ?? null, adAccountId: input.adAccountId ?? null };
@@ -39,7 +40,7 @@ export const directoryMatches = (account: AccountDescriptor, filter: { segment: 
   if (filter.status === "all") return true;
   if (filter.status === "blocked") return account.blocked;
   if (account.blocked) return false;
-  if (filter.status === "active") return account.access?.allowed === true;
+  if (filter.status === "active") return account.access?.allowed === true || isAcademyOnly(account.access);
   return account.access?.status === filter.status;
 };
 export const directorySearchMatches = (row: { nome?: string | null; email?: string | null }, term: string) => {

@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const WelcomeModal = () => {
+const WelcomeModal = ({ academyOnly = false }: { academyOnly?: boolean }) => {
   const { user } = useAuth();
   const userId = user?.id;
   const [welcomeUserId, setWelcomeUserId] = useState<string | null>(null);
@@ -47,9 +47,11 @@ const WelcomeModal = () => {
           <Sparkles className="h-6 w-6" />
         </div>
         <DialogHeader className="text-left">
-          <DialogTitle className="text-xl">Boas-vindas ao seu CRM!</DialogTitle>
+          <DialogTitle className="text-xl">{academyOnly ? "Boas-vindas à Avanzo Academy!" : "Boas-vindas ao seu CRM!"}</DialogTitle>
           <DialogDescription className="leading-relaxed">
-            Que bom ter você por aqui! Organize seus atendimentos, clientes e compromissos em um só lugar.
+            {academyOnly
+              ? "Que bom ter você por aqui! Suas aulas e materiais ficam reunidos em um só lugar."
+              : "Que bom ter você por aqui! Organize seus atendimentos, clientes e compromissos em um só lugar."}
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm leading-relaxed text-muted-foreground">

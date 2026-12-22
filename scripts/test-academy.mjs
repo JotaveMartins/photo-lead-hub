@@ -165,4 +165,31 @@ assert.equal(await mods(), "crm,growth");
 await assert.rejects(db.exec(`select public.admin_manage_crm_access('${other}','grant_cliente')`), /Somente administradores/);
 console.log("academy por tipo de conta: ok");
 
+// Aluno só da Academy: áreas liberadas na Academy, nada do CRM, e bloqueio fecha tudo.
+await db.exec(`reset role; ${migration("20261222230000_academy_somente_aluno")}; ${migration("20261222230000_academy_somente_aluno")};
+  alter table profiles add primary key (user_id);
+  create or replace function public.has_role(uuid,text) returns boolean language sql as $$select current_setting('test.admin')::boolean and $1 = '${user}'$$;
+  set role authenticated; set test.admin='true'; set test.uid='${user}'`);
+const student = "00000000-0000-0000-0000-000000000003";
+await db.exec(`reset role; insert into auth.users values ('${student}',now()); set role authenticated`);
+const granted = (await rows(`select public.admin_manage_crm_access('${student}','grant_academy') r`))[0].r;
+assert.equal(granted.status, "academy");
+assert.equal(granted.allowed, false);
+await db.exec(`select public.admin_manage_crm_access('${other}','grant_academy')`);
+await db.exec(`set test.admin='false'; set test.uid='${student}'`);
+assert.equal(await mods(), "comercial,crm,financas,growth,marketing");
+assert.equal((await rows(`select public.has_active_crm_access('${student}') a`))[0].a, false);
+await assert.rejects(db.exec(`select public.admin_manage_crm_access('${student}','grant_cliente')`), /Somente administradores/);
+// Quem já tinha liberação por área mantém a escolha do admin.
+await db.exec(`set test.uid='${other}'`);
+assert.equal(await mods(), "crm,growth");
+await db.exec(`reset role; insert into profiles values ('${student}',true); set role authenticated; set test.uid='${student}'`);
+assert.equal(await mods(), "");
+// Assinou o CRM: volta a ter acesso e mantém as áreas.
+await db.exec(`reset role; delete from profiles; set role authenticated; set test.admin='true'; set test.uid='${user}';
+  select public.admin_manage_crm_access('${student}','grant_anual'); set test.admin='false'; set test.uid='${student}'`);
+assert.equal((await rows(`select public.has_active_crm_access('${student}') a`))[0].a, true);
+assert.equal(await mods(), "comercial,crm,financas,growth,marketing");
+console.log("aluno só da academy: ok");
+
 await db.close();

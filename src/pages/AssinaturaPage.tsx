@@ -2,7 +2,7 @@ import { Link, Navigate } from "react-router-dom";
 import { MessageCircle, Clock3, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccountAccess } from "@/hooks/useAccountAccess";
-import { CRM_PLANS, supportUrl, accessStatusLabel } from "@/lib/accountAccess";
+import { CRM_PLANS, supportUrl, accessStatusLabel, isAcademyOnly } from "@/lib/accountAccess";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
 import logo from "@/assets/logo.png";
@@ -18,7 +18,7 @@ const AssinaturaPage = () => {
       <header className="text-center space-y-3">
         <img src={logo} alt="CRM" className="mx-auto h-14 w-14 object-contain" />
         <h1 className="font-display text-3xl font-semibold text-foreground">
-          {data?.status === "expired" && data.mode === "trial" ? "Seu teste grátis chegou ao fim" : data?.status === "expired" ? "Seu período de acesso chegou ao fim" : "Continue com o seu CRM"}
+          {data?.status === "expired" && data.mode === "trial" ? "Seu teste grátis chegou ao fim" : data?.status === "expired" ? "Seu período de acesso chegou ao fim" : isAcademyOnly(data) ? "Assine o Avanzo CRM" : "Continue com o seu CRM"}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {data?.status === "expired" ? "O fim do período de acesso não apaga seus dados. Fale com a nossa equipe para contratar um plano e continuar usando o sistema." : "Escolha o período de acesso e converse com a nossa equipe para contratar. Sem cobrança automática."}
@@ -45,6 +45,7 @@ const AssinaturaPage = () => {
         <p className="text-xs text-muted-foreground">A contratação e a liberação do plano são feitas pela equipe. Nenhum valor é cobrado pelo CRM automaticamente.</p>
         <div className="flex justify-center gap-2">
           {data?.allowed && <Button variant="outline" asChild><Link to="/inicio">Voltar ao CRM</Link></Button>}
+          {isAcademyOnly(data) && <Button variant="outline" asChild><Link to="/academy">Voltar para a Academy</Link></Button>}
           <Button variant="ghost" onClick={() => signOut()}>Sair</Button>
         </div>
       </footer>

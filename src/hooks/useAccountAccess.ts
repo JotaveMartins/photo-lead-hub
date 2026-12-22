@@ -34,7 +34,7 @@ export const useAdminAccountAccess = (enabled = true) => useQuery({
 export const useManageAccountAccess = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { userId: string; action: "extend_trial" | "grant_semestral" | "grant_anual" | "grant_cliente"; days?: number; note: string }) => {
+    mutationFn: async (input: { userId: string; action: "extend_trial" | "grant_semestral" | "grant_anual" | "grant_cliente" | "grant_academy"; days?: number; note: string }) => {
       const { data, error } = await supabase.rpc("admin_manage_crm_access", {
         p_user_id: input.userId, p_action: input.action, p_days: input.days, p_note: input.note,
       });

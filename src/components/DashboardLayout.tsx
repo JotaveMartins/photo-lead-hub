@@ -9,7 +9,10 @@ import WelcomeModal from "@/components/WelcomeModal";
 import BusinessSegmentGate from "@/components/account/BusinessSegmentGate";
 import LgpdConsentGate from "@/components/account/LgpdConsentGate";
 import { X, Menu, GraduationCap } from "lucide-react";
+import { useAccountAccess } from "@/hooks/useAccountAccess";
+import { isAcademyOnly } from "@/lib/accountAccess";
 import { useAcademySections } from "@/hooks/useAcademySections";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import logo from "@/assets/logo.png";
 
 const MENU_COLLAPSED_KEY = "crm.menu.recolhido";
@@ -99,6 +102,8 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const { t } = useReviewLocale();
   const { isImpersonating, impersonatedUserName, stopImpersonation } = useImpersonation();
   const { isTester } = useUserRole();
+  const { data: access } = useAccountAccess();
+  const academyOnly = !isImpersonating && isAcademyOnly(access);
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -174,6 +179,7 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         onMobileClose={() => setSidebarOpen(false)}
         collapsed={collapsed}
         onToggleCollapsed={toggleCollapsed}
+        crmLocked={academyOnly}
       />
       {/* Mobile top bar */}
       <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 bg-background/95 backdrop-blur border-b border-border">
@@ -188,14 +194,18 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
           {t(currentTitle)}
         </h1>
         {lessonsHere ? (
-          <Link
-            to={`/academy?secao=${encodeURIComponent(lessonsHere)}`}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-md text-primary hover:bg-muted"
-            aria-label={t("Aulas desta tela")}
-            title={t("Aulas desta tela")}
-          >
-            <GraduationCap className="w-6 h-6" />
-          </Link>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                to={`/academy?secao=${encodeURIComponent(lessonsHere)}`}
+                className="inline-flex items-center justify-center w-11 h-11 rounded-md text-primary hover:bg-muted"
+                aria-label={t("Aulas desta tela")}
+              >
+                <GraduationCap className="w-6 h-6" />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t("Aulas desta tela")}</TooltipContent>
+          </Tooltip>
         ) : (
           <div className="flex items-center justify-center w-11 h-11">
             <img src={logo} alt="Logo" className="w-7 h-7 object-contain" />
@@ -207,9 +217,9 @@ const DashboardLayout = ({ children }: DashboardLayoutProps) => {
         <TrialBanner impersonating={isImpersonating} />
         {children}
       </main>
-      {!isTester && !isImpersonating && <WelcomeModal />}
+      {!isTester && !isImpersonating && <WelcomeModal academyOnly={academyOnly} />}
       {!isTester && !isImpersonating && <LgpdConsentGate />}
-      {!isTester && !isImpersonating && <BusinessSegmentGate />}
+      {!isTester && !isImpersonating && !academyOnly && <BusinessSegmentGate />}
     </div>
   );
 };

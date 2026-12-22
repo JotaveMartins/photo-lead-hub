@@ -344,6 +344,13 @@
       "when": 1797618976500,
       "tag": "0048_apply_ai_config_use_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797979200000,
+      "tag": "0049_academy_somente_aluno",
+      "breakpoints": true
     }
   ]
 }

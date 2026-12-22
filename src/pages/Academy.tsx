@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { format, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccountAccess } from "@/hooks/useAccountAccess";
-import { academyUnlockUrl } from "@/lib/accountAccess";
+import { academyUnlockUrl, isAcademyOnly } from "@/lib/accountAccess";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,7 +64,7 @@ export default function Academy() {
   if (loading || (user && access.isLoading)) {
     return <p className="py-20 text-center text-muted-foreground">Carregando...</p>;
   }
-  if (user && access.data?.allowed) {
+  if (user && (access.data?.allowed || isAcademyOnly(access.data))) {
     return (
       <DashboardLayout>
         <section className="relative mx-auto max-w-[1400px] space-y-6">
@@ -250,7 +250,7 @@ function Catalog({ uid, standalone = false }: { uid: string; standalone?: boolea
               <Button variant="ghost" size="sm" className="-ml-2" onClick={goHome}>
                 <ArrowLeft className="h-4 w-4" /> Início da Academy
               </Button>
-              {backTo && !standalone && (
+              {backTo && !standalone && !isAcademyOnly(account.data) && (
                 <Button variant="outline" size="sm" asChild>
                   <Link to={backTo}>Voltar ao CRM</Link>
                 </Button>

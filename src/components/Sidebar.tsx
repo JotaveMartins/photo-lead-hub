@@ -27,10 +27,12 @@ import {
   Sparkles,
   Boxes,
   ShieldCheck,
+  Lock,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ReactElement, useEffect, useState } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import logo from "@/assets/logo.png";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -54,6 +56,8 @@ interface SidebarProps {
   /** Só no computador: menu recolhido mostra apenas os ícones. */
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  /** Aluno só da Academy: as telas do CRM aparecem com cadeado e abrem o convite para assinar. */
+  crmLocked?: boolean;
 }
 
 type MenuItem = { id: string; label: string; icon: any };
@@ -91,6 +95,17 @@ const adminMenuItems: MenuItem[] = [
   { id: 'estudio', label: 'Estúdio IA', icon: Sparkles },
 ];
 
+/** Nome do item em tooltip quando o menu está recolhido (só ícones). */
+const MenuTooltip = ({ label, children }: { label?: string; children: ReactElement }) =>
+  label ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  ) : (
+    children
+  );
+
 const Sidebar = ({
   activeItem,
   sectionTitle,
@@ -99,6 +114,7 @@ const Sidebar = ({
   onMobileClose,
   collapsed = false,
   onToggleCollapsed,
+  crmLocked = false,
 }: SidebarProps) => {
   // Classes aplicadas só no computador quando o menu está recolhido. No celular o menu abre sempre completo.
   const whenCollapsed = (classes: string) => (collapsed ? classes : "");
@@ -137,24 +153,29 @@ const Sidebar = ({
     const Icon = item.icon;
     const isActive = activeItem === item.id;
     const badgeCount = badgeFor(item.id);
+    const locked = crmLocked && item.id !== 'academy';
+    const name = locked ? `${t(item.label)} (${t('bloqueado')})` : t(item.label);
     return (
+      <MenuTooltip key={item.id} label={collapsed ? name : undefined}>
       <button
-        key={item.id}
         onClick={() => handleItemClick(item.id)}
-        title={collapsed ? t(item.label) : undefined}
-        aria-label={collapsed ? t(item.label) : undefined}
+        aria-label={collapsed || locked ? name : undefined}
         className={`relative w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 group
           ${whenCollapsed('lg:justify-center lg:px-0')}
           ${isActive ? 'bg-primary text-primary-foreground shadow-glow' : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`}
       >
-        <Icon className={`w-5 h-5 shrink-0 ${isActive ? '' : 'group-hover:text-primary'}`} />
+        <Icon className={`w-5 h-5 shrink-0 ${isActive ? '' : 'group-hover:text-primary'} ${locked && !isActive ? 'opacity-60' : ''}`} />
         <span className={`flex-1 text-left ${whenCollapsed('lg:hidden')}`}>{t(item.label)}</span>
+        {locked && (
+          <Lock aria-hidden className={`ml-auto h-3.5 w-3.5 shrink-0 ${isActive ? '' : 'text-muted-foreground'} ${whenCollapsed('lg:absolute lg:right-1.5 lg:top-1 lg:h-3 lg:w-3')}`} />
+        )}
         {badgeCount > 0 && (
           <span className={`ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold ${whenCollapsed('lg:absolute lg:right-1.5 lg:top-1 lg:h-2 lg:min-w-0 lg:w-2 lg:p-0 lg:text-[0px]')}`}>
             {badgeCount > 99 ? '99+' : badgeCount}
           </span>
         )}
       </button>
+      </MenuTooltip>
     );
   };
 
@@ -174,7 +195,7 @@ const Sidebar = ({
 
   const sections: { key: string; title: string; items: MenuItem[] }[] = [
     { key: 'vendas', title: 'Vendas', items: vendasItems },
-    { key: 'clientes', title: 'Clientes', items: showEntregas ? clientesItems : clientesItems.filter((i) => i.id !== 'entregas') },
+    { key: 'clientes', title: 'Clientes', items: showEntregas || crmLocked ? clientesItems : clientesItems.filter((i) => i.id !== 'entregas') },
     { key: 'financeiro', title: 'Financeiro', items: financeiroItems },
     { key: 'config', title: 'Configurações', items: configFiltered },
   ];
@@ -300,7 +321,8 @@ const Sidebar = ({
             </div>
           ) : (
             <>
-              {renderItem({ id: 'inicio', label: 'Início', icon: Home })}
+              {/* A página inicial do aluno só da Academy é a própria Academy. */}
+              {!crmLocked && renderItem({ id: 'inicio', label: 'Início', icon: Home })}
               {sections.map((s) => renderCollapsibleSection(s.key, s.title, s.items))}
             </>
           )}
@@ -312,10 +334,9 @@ const Sidebar = ({
           const Icon = item.icon;
           const isActive = activeItem === item.id;
           return (
+            <MenuTooltip key={item.id} label={collapsed ? t(item.label) : undefined}>
             <button
-              key={item.id}
               onClick={() => handleItemClick(item.id)}
-              title={collapsed ? t(item.label) : undefined}
               aria-label={collapsed ? t(item.label) : undefined}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group
                 ${whenCollapsed('lg:justify-center lg:px-0')}
@@ -324,37 +345,41 @@ const Sidebar = ({
               <Icon className={`w-5 h-5 shrink-0 ${isActive ? '' : 'group-hover:text-primary'}`} />
               <span className={whenCollapsed('lg:hidden')}>{t(item.label)}</span>
             </button>
+            </MenuTooltip>
           );
         })}
+        <MenuTooltip label={collapsed ? t("Privacidade e termos") : undefined}>
         <Link
           to="/termos"
           onClick={onMobileClose}
-          title={collapsed ? t("Privacidade e termos") : undefined}
           aria-label={collapsed ? t("Privacidade e termos") : undefined}
           className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-primary transition-colors ${whenCollapsed('lg:justify-center lg:px-0')}`}
         >
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span className={whenCollapsed('lg:hidden')}>{t("Privacidade e termos")}</span>
         </Link>
+        </MenuTooltip>
+        <MenuTooltip label={collapsed ? t("Sair") : undefined}>
         <button
           onClick={signOut}
-          title={collapsed ? t("Sair") : undefined}
           aria-label={collapsed ? t("Sair") : undefined}
           className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-200 ${whenCollapsed('lg:justify-center lg:px-0')}`}
         >
           <LogOut className="w-5 h-5 shrink-0" />
           <span className={whenCollapsed('lg:hidden')}>{t("Sair")}</span>
         </button>
+        </MenuTooltip>
         {onToggleCollapsed && (
+          <MenuTooltip label={collapsed ? "Expandir o menu (Ctrl+B)" : "Recolher o menu (Ctrl+B)"}>
           <button
             onClick={onToggleCollapsed}
-            title={collapsed ? "Expandir o menu (Ctrl+B)" : "Recolher o menu (Ctrl+B)"}
             aria-label={collapsed ? "Expandir o menu" : "Recolher o menu"}
             className={`hidden lg:flex w-full items-center gap-3 px-4 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-primary transition-colors ${whenCollapsed('lg:justify-center lg:px-0')}`}
           >
             {collapsed ? <PanelLeftOpen className="w-4 h-4 shrink-0" /> : <PanelLeftClose className="w-4 h-4 shrink-0" />}
             <span className={whenCollapsed('lg:hidden')}>Recolher menu</span>
           </button>
+          </MenuTooltip>
         )}
         <div className={`px-4 pt-1 text-[11px] font-medium text-muted-foreground/70 ${whenCollapsed('lg:hidden')}`}>
           CRM v{CRM_VERSION}

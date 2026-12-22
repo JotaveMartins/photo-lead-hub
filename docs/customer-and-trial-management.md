@@ -15,6 +15,9 @@ em nome, e-mail, origem de cadastro ou atividade. Nenhum usuário foi alterado.
   bloqueado. Clientes com plano vencido permanecem na gestão, fora desses totais.
 - **Teste grátis**: modo trial, inclusive quando vencido ou aguardando e-mail.
   Aparece na gestão e em uma visão separada de uso, sem contaminar clientes.
+- **Aluno da Academy**: modo academy (ex.: consultoria pontual). Entra na Academy, vê
+  as telas do CRM com cadeado e não conta como cliente nem como teste. Cadastro em
+  Avanzo Academy, Administrar, Alunos, Novo aluno.
 - **Conta interna**: papel administrador ou tester técnico (como o tester da Meta).
   Não é misturada com clientes ou testes comerciais de 60 dias.
 - **Não classificada**: sem modo de acesso reconhecido. Nunca é presumida cliente.
