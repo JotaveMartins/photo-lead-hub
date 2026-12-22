@@ -351,6 +351,13 @@
       "when": 1797979200000,
       "tag": "0049_academy_somente_aluno",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797979930797,
+      "tag": "0050_apply_academy_somente_aluno",
+      "breakpoints": true
     }
   ]
 }
