@@ -140,3 +140,87 @@ export function mediaTypeFor(fileType: string | null | undefined, url: string): 
   if (["mp4", "mov", "m4v", "3gp"].includes(ext)) return "video";
   return "document";
 }
+
+// Quantas mensagens separadas a IA manda por resposta. O que passar disso vai junto na última.
+export const MAX_REPLY_PARTS = 4;
+
+const LIST_LINE = /^\s*(?:[-*•]|\d+[.)])\s+/;
+
+// Quebra a resposta em mensagens de WhatsApp: cada parágrafo (linha em branco) vira uma mensagem.
+// Lista fica junto da frase que a apresenta, para não chegar solta.
+export function splitReplyIntoMessages(reply: string, maxParts = MAX_REPLY_PARTS): string[] {
+  const paragraphs = reply.replace(/\r\n/g, "\n").split(/\n[ \t]*\n+/).map((p) => p.trim()).filter(Boolean);
+  const parts: string[] = [];
+  for (const p of paragraphs) {
+    const prev = parts[parts.length - 1];
+    const continuesList = prev !== undefined && LIST_LINE.test(p) &&
+      (prev.endsWith(":") || LIST_LINE.test(prev.split("\n").pop() || ""));
+    if (continuesList) parts[parts.length - 1] = `${prev}\n${p}`;
+    else parts.push(p);
+  }
+  if (parts.length <= maxParts) return parts;
+  return [...parts.slice(0, maxParts - 1), parts.slice(maxParts - 1).join("\n\n")];
+}
+
+// Pausa antes da próxima mensagem, parecida com o tempo de digitar (de 1,2 s a 3,5 s).
+export function typingDelayMs(text: string): number {
+  return Math.min(3500, Math.max(1200, text.length * 25));
+}
+
+export type StoredMessage = { direction?: string | null; body?: string | null; type?: string | null; is_note?: boolean | null };
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
+const MEDIA_LABELS: Record<string, string> = {
+  image: "uma imagem", video: "um vídeo", document: "um arquivo", audio: "um áudio", sticker: "uma figurinha",
+};
+
+// Texto que a IA lê para cada mensagem do histórico. Mídia vira uma descrição curta.
+export function historyText(m: StoredMessage): string {
+  const body = (m.body || "").trim();
+  const label = MEDIA_LABELS[m.type || ""];
+  // Áudio com body é a transcrição: a IA lê como texto.
+  if (!label || (m.type === "audio" && body)) return body;
+  const who = m.direction === "inbound" ? "o cliente enviou" : "enviado para o cliente:";
+  return `[${who} ${label}${body ? `: ${body}` : ""}]`;
+}
+
+// Histórico para a IA: sem notas internas nem mensagens vazias, e com as mensagens seguidas da
+// mesma pessoa juntas (uma resposta enviada em partes volta a ser uma resposta só).
+export function buildChatHistory(messages: StoredMessage[]): ChatTurn[] {
+  const turns: ChatTurn[] = [];
+  for (const m of messages) {
+    if (m.is_note) continue;
+    const content = historyText(m);
+    if (!content) continue;
+    const role = m.direction === "inbound" ? "user" : "assistant";
+    const last = turns[turns.length - 1];
+    if (last?.role === role) last.content += `\n\n${content}`;
+    else turns.push({ role, content });
+  }
+  return turns;
+}
+
+// Regras de formato e de não repetir, anexadas ao prompt de todas as contas (inclusive as que já
+// têm um prompt salvo). As últimas aberturas vêm da conversa, para a IA variar de verdade.
+export function buildReplyRules(history: ChatTurn[], opts: { triageDone?: boolean } = {}): string {
+  const lines = [
+    "", "", "---", "FORMATO E RITMO (vale sobre qualquer instrução anterior)",
+    "Cada parágrafo separado por linha em branco é enviado como uma mensagem de WhatsApp separada.",
+    "Mande de 1 a 3 mensagens curtas por resposta, cada uma com uma ideia e no máximo duas frases. Resposta simples pede uma mensagem só.",
+    "Deixe a pergunta sozinha na última mensagem. No máximo uma pergunta por resposta.",
+    "Não repita de volta o que a pessoa acabou de dizer nem recapitule os dados do evento. O resumo vai só na observação interna.",
+    "Não diga de novo algo que você já disse nesta conversa (explicação do item, o que a equipe vai verificar, próximo passo), a não ser que perguntem.",
+    "Não comece com elogio ou confirmação automática (\"Perfeito\", \"Entendi\", \"Ótimo\") em toda resposta. Muitas vezes o melhor é ir direto ao ponto.",
+    "Use o nome da pessoa só de vez em quando e no máximo um emoji a cada algumas mensagens. Não use travessão, negrito ou títulos.",
+  ];
+  const mine = history.filter((t) => t.role === "assistant");
+  if (mine.length) {
+    lines.push("Você já se apresentou nesta conversa: não cumprimente nem se apresente de novo.");
+    const openings = [...new Set(mine.slice(-4).map((t) => oneLine(t.content, 200).split(/[.!?,:]/)[0].split(" ").slice(0, 5).join(" ").trim()).filter(Boolean))];
+    if (openings.length) lines.push(`Suas últimas respostas começaram com: ${openings.map((o) => `"${o}"`).join(", ")}. Comece de outro jeito.`);
+  }
+  if (opts.triageDone) {
+    lines.push("A triagem desta conversa já foi registrada e a equipe já foi avisada. Não anuncie isso de novo. Só repita os comandos internos se o cliente mudar algo importante; caso contrário, apenas responda o que ele perguntar.");
+  }
+  return lines.join("\n");
+}

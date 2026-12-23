@@ -1,6 +1,9 @@
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
 import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
-import { buildBusinessContext, mediaTypeFor, requestedFileIds, stripInternalCommands } from "../_shared/ai-prompt.ts";
+import {
+  buildBusinessContext, buildChatHistory, buildReplyRules, mediaTypeFor, requestedFileIds,
+  splitReplyIntoMessages, stripInternalCommands, typingDelayMs,
+} from "../_shared/ai-prompt.ts";
 import { buildOpenAiBody, isGroupConversation, OPENAI_CHAT_URL, resolveOpenAiKey } from "../_shared/ai-conversation.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
@@ -160,27 +163,36 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
      // Build history
      let chatHistory: any[] = [];
      if (conv) {
-       const { data: msgs } = await supabase.from("inbox_messages").select("*").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(20);
-       const ordered = (msgs || []).reverse();
+       const { data: msgs } = await supabase.from("inbox_messages").select("*").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(50);
+       const ordered = (msgs || []).slice().reverse();
        for (const m of ordered) {
-         let text = m.body || "";
+         const text = m.body || "";
          // Transcribe inbound voice messages so the AI understands them
          if (m.type === "audio" && m.media_url && !text && m.direction === "inbound") {
            const transcript = await transcribeAudio(m.media_url, aiConfig.provider || "openai", aiConfig.api_key);
            if (transcript) {
-             text = transcript;
+             m.body = transcript;
              // Cache the transcription so we don't transcribe the same audio again
              await supabase.from("inbox_messages").update({ body: transcript }).eq("id", m.id);
              console.log(`Transcribed audio ${m.id}: "${transcript.slice(0, 80)}"`);
            } else {
-             text = "[o cliente enviou um áudio, mas não foi possível transcrever]";
+             m.type = "text";
+             m.body = "[o cliente enviou um áudio, mas não foi possível transcrever]";
            }
          }
-         chatHistory.push({ role: m.direction === "inbound" ? "user" : "assistant", content: text });
        }
+       chatHistory = buildChatHistory(ordered);
      } else {
        const { data: msgs } = await supabase.from("messages").select("*").eq("lead_id", lead_id).order("created_at", { ascending: false }).limit(20);
-       chatHistory = (msgs || []).reverse().map(m => ({ role: m.direction === "inbound" ? "user" : "assistant", content: m.content || "" }));
+       chatHistory = buildChatHistory((msgs || []).slice().reverse().map((m: any) => ({ direction: m.direction, type: m.type, body: m.content })));
+     }
+
+     // Triagem já registrada nesta conversa: a IA não anuncia nem registra de novo.
+     let triageDone = false;
+     if (conv?.lead_id) {
+       const { data: triageNotes } = await supabase.from("lead_notes").select("id")
+         .eq("lead_id", conv.lead_id).gte("created_at", conv.created_at).like("content", "Triagem feita pela IA%").limit(1);
+       triageDone = !!triageNotes?.length;
      }
 
      // Contexto do cliente montado pelo CRM: negócio, segmento, catálogo e arquivos.
@@ -208,6 +220,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        aiConfig.system_prompt || "",
        aiConfig.knowledge_base ? `\n\n---\nInformações sobre o negócio:\n${aiConfig.knowledge_base}` : "",
        businessContext,
+       buildReplyRules(chatHistory, { triageDone }),
      ].join("");
      const response = await fetch(OPENAI_CHAT_URL, {
        method: "POST",
@@ -303,33 +316,49 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
          body: JSON.stringify({ lead_id: lead_id || null, phone_number: phoneNumber, jid: conv?.contact_jid || undefined, instance_id: instanceId, sent_by: "ai", ...payload })
        });
 
-     // Send via WhatsApp: primeiro o texto, depois os arquivos pedidos.
-     if (aiResponse) await sendWhatsapp({ type: "text", content: aiResponse });
-     const sentFiles: { name: string; url: string; type: string }[] = [];
-     for (const fileId of fileIdsToSend) {
+     // Grava no Inbox logo depois de enviar, com o id do WhatsApp para não duplicar.
+     const saveOutbound = async (resp: Response, row: Record<string, unknown>) => {
+       if (!conv) return;
+       const sent = await resp.json().catch(() => null);
+       await supabase.from("inbox_messages").insert({
+         conversation_id: conv.id, user_id: userId, direction: "outbound", read: true,
+         whatsapp_message_id: sent?.result?.key?.id ?? null, ...row,
+       });
+     };
+
+     // Primeiro o texto (cada parágrafo é uma mensagem, com pausa de digitação), depois os arquivos.
+     // Se alguém da equipe assumir no meio, a IA para de enviar.
+     let teamTookOver = false;
+     const sentParts: string[] = [];
+     for (const part of splitReplyIntoMessages(aiResponse)) {
+       if (sentParts.length) {
+         await new Promise((r) => setTimeout(r, typingDelayMs(part)));
+         if (conv) {
+           const { data: now } = await supabase.from("inbox_conversations").select("ai_enabled").eq("id", conv.id).single();
+           if (now && now.ai_enabled !== true) { teamTookOver = true; break; }
+         }
+       }
+       const resp = await sendWhatsapp({ type: "text", content: part });
+       if (!resp.ok) throw new Error(`Falha ao enviar a resposta no WhatsApp (${resp.status})`);
+       sentParts.push(part);
+       await saveOutbound(resp, { body: part });
+     }
+     let filesSent = 0;
+     for (const fileId of teamTookOver ? [] : fileIdsToSend) {
        const file = aiFiles.find((f: any) => String(f.id).toLowerCase() === fileId);
        if (!file?.file_url) continue;
        const type = mediaTypeFor(file.file_type, file.file_url);
        // Evolution e WhatsApp oficial aceitam URL pública no campo de mídia.
        const resp = await sendWhatsapp({ type, media_base64: file.file_url, media_filename: file.name });
-       if (resp.ok) sentFiles.push({ name: file.name, url: file.file_url, type });
-       else console.error(`Falha ao enviar arquivo ${file.id}:`, resp.status);
+       if (!resp.ok) { console.error(`Falha ao enviar arquivo ${file.id}:`, resp.status); continue; }
+       filesSent++;
+       await saveOutbound(resp, { body: file.name, type, media_url: file.file_url, media_filename: file.name });
+     }
+     if (conv && sentParts.length) {
+       await supabase.from("inbox_conversations").update({ last_message: sentParts[sentParts.length - 1], updated_at: new Date().toISOString() }).eq("id", conv.id);
      }
 
-     // Save assistant reply to inbox_messages for visibility
-     if (conv && sentFiles.length) {
-       await supabase.from("inbox_messages").insert(sentFiles.map((f) => ({
-         conversation_id: conv.id, user_id: userId, body: f.name, type: f.type, media_url: f.url, media_filename: f.name, direction: "outbound", read: true
-       })));
-     }
-     if (conv && aiResponse) {
-       await supabase.from("inbox_messages").insert({
-         conversation_id: conv.id, user_id: userId, body: aiResponse, direction: "outbound", read: true
-       });
-       await supabase.from("inbox_conversations").update({ last_message: aiResponse, updated_at: new Date().toISOString() }).eq("id", conv.id);
-     }
-
-     return new Response(JSON.stringify({ success: true, reply: aiResponse, files_sent: sentFiles.length }), {
+     return new Response(JSON.stringify({ success: true, reply: aiResponse, messages_sent: sentParts.length, files_sent: filesSent }), {
        headers: { ...corsHeaders, "Content-Type": "application/json" }
      });
    } catch (err) {

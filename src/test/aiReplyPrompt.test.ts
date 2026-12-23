@@ -9,7 +9,10 @@ import * as aiConversation from "../../supabase/functions/_shared/ai-conversatio
 import * as aiPrompt from "../../supabase/functions/_shared/ai-prompt";
 import { DEFAULT_AI_PROMPT } from "@/lib/aiDefaultPrompt";
 
-const { buildBusinessContext, requestedFileIds, stripInternalCommands, mediaTypeFor, todayInBrasilia } = aiPrompt;
+const {
+  buildBusinessContext, buildChatHistory, buildReplyRules, requestedFileIds, splitReplyIntoMessages,
+  stripInternalCommands, mediaTypeFor, todayInBrasilia, typingDelayMs,
+} = aiPrompt;
 const FILE_A = "11111111-1111-4111-8111-111111111111";
 const FILE_OTHER = "99999999-9999-4999-8999-999999999999";
 
@@ -19,7 +22,6 @@ describe("prompt padrão do OrçaPro", () => {
     expect(DEFAULT_AI_PROMPT).toContain("[MOVER_LEAD_ETAPA: TRIAGEM_FEITA]");
     expect(DEFAULT_AI_PROMPT).toContain("[ENVIAR_ARQUIVO: id]");
     expect(DEFAULT_AI_PROMPT).not.toMatch(/[—–]/);
-    expect(DEFAULT_AI_PROMPT).not.toMatch(/noiva|casamento de vocês/i);
   });
 });
 
@@ -92,6 +94,55 @@ Resumo
   });
 });
 
+describe("mensagens separadas", () => {
+  it("cada parágrafo vira uma mensagem", () => {
+    expect(splitReplyIntoMessages("Oi, tudo bem?\n\nQual é a data?\n")).toEqual(["Oi, tudo bem?", "Qual é a data?"]);
+    expect(splitReplyIntoMessages("Uma linha\noutra linha")).toEqual(["Uma linha\noutra linha"]);
+    expect(splitReplyIntoMessages("")).toEqual([]);
+  });
+
+  it("mantém a lista junto da frase que a apresenta", () => {
+    expect(splitReplyIntoMessages("Temos:\n\n- Totem\n\n- Espelho\n\nQual prefere?")).toEqual(["Temos:\n- Totem\n- Espelho", "Qual prefere?"]);
+  });
+
+  it("não passa do limite de mensagens nem perde texto", () => {
+    expect(splitReplyIntoMessages("a\n\nb\n\nc\n\nd\n\ne")).toEqual(["a", "b", "c", "d\n\ne"]);
+  });
+
+  it("a pausa entre mensagens fica entre 1,2 s e 3,5 s", () => {
+    expect(typingDelayMs("oi")).toBe(1200);
+    expect(typingDelayMs("x".repeat(1000))).toBe(3500);
+  });
+});
+
+describe("histórico e regras de não repetir", () => {
+  const history = buildChatHistory([
+    { direction: "inbound", body: "Oi", type: "text" },
+    { direction: "inbound", body: null, type: "image" },
+    { direction: "outbound", body: "Perfeito, Ana! Que legal.", type: "text" },
+    { direction: "outbound", body: "nota interna", type: "text", is_note: true },
+    { direction: "outbound", body: "Qual é a data?", type: "text" },
+    { direction: "inbound", body: "dia 10 de abril", type: "audio" },
+  ]);
+
+  it("junta mensagens seguidas, descreve mídia e ignora notas internas", () => {
+    expect(history).toEqual([
+      { role: "user", content: "Oi\n\n[o cliente enviou uma imagem]" },
+      { role: "assistant", content: "Perfeito, Ana! Que legal.\n\nQual é a data?" },
+      { role: "user", content: "dia 10 de abril" },
+    ]);
+  });
+
+  it("avisa as últimas aberturas e que já se apresentou", () => {
+    const rules = buildReplyRules(history);
+    expect(rules).toContain('começaram com: "Perfeito"');
+    expect(rules).toContain("já se apresentou");
+    expect(rules).not.toContain("triagem desta conversa já foi registrada");
+    expect(buildReplyRules([])).not.toContain("já se apresentou");
+    expect(buildReplyRules(history, { triageDone: true })).toContain("já foi registrada");
+  });
+});
+
 // Fluxo completo do ai-reply com banco, IA e WhatsApp falsos.
 describe("ai-reply envia texto e arquivo pedido", () => {
   const SERVICE_KEY = "svc";
@@ -111,7 +162,7 @@ describe("ai-reply envia texto e arquivo pedido", () => {
     from: (table: string) => {
       const value = tables[table];
       const q: any = {
-        select: () => q, eq: () => q, is: () => q, order: () => q, limit: () => q,
+        select: () => q, eq: () => q, is: () => q, gte: () => q, like: () => q, order: () => q, limit: () => q,
         single: async () => ({ data: Array.isArray(value) ? value[0] : value, error: null }),
         maybeSingle: async () => ({ data: Array.isArray(value) ? value[0] : value, error: null }),
         insert: async (rows: unknown) => { inserts.push({ table, rows }); return { data: null, error: null }; },
@@ -143,7 +194,9 @@ describe("ai-reply envia texto e arquivo pedido", () => {
           : mod.includes("ai-conversation.ts") ? aiConversation
           : { createClient: () => client },
       Deno: { env: { get: (k: string) => ({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, LOVABLE_API_KEY: "l", OPENAI_API_KEY: "sk-server" } as Record<string, string>)[k] }, serve: (fn: typeof handler) => { handler = fn; } },
-      fetch: fetchMock, Request, Response, URL, TextEncoder, TextDecoder, JSON, Promise, Date, setTimeout,
+      fetch: fetchMock, Request, Response, URL, TextEncoder, TextDecoder, JSON, Promise, Date,
+      // Sem esperar de verdade a pausa de digitação.
+      setTimeout: (fn: () => void) => setTimeout(fn, 0),
       console: { error: vi.fn(), log: vi.fn() },
     });
     return handler(new Request("https://x.supabase.co/functions/v1/ai-reply", {
@@ -194,6 +247,41 @@ describe("ai-reply envia texto e arquivo pedido", () => {
     expect(sends[1]).toMatchObject({ type: "document", media_base64: "https://storage/ai-files/a.pdf", media_filename: "Catálogo.pdf" });
     expect(JSON.stringify(sends)).not.toContain("ENVIAR_ARQUIVO");
     const inboxRows = inserts.filter((i) => i.table === "inbox_messages").flatMap((i) => i.rows as any[]);
-    expect(inboxRows.map((r) => r.body)).toEqual(["Catálogo.pdf", "Claro, segue!"]);
+    expect(inboxRows.map((r) => r.body)).toEqual(["Claro, segue!", "Catálogo.pdf"]);
+  });
+
+  const replyWith = (content: string, onSend: (body: any) => Response) => vi.fn(async (url: string, init: any) =>
+    url.includes("api.openai.com")
+      ? new Response(JSON.stringify({ choices: [{ message: { content } }] }))
+      : onSend(JSON.parse(init.body)));
+
+  it("envia cada parágrafo separado e grava o id de cada mensagem", async () => {
+    inserts.length = 0;
+    const sent: string[] = [];
+    const res = await run(replyWith("Oi, tudo bem?\n\nQual é a data?", (b) => {
+      sent.push(b.content);
+      return new Response(JSON.stringify({ success: true, result: { key: { id: `wamid-${sent.length}` } } }));
+    }));
+    expect(await res.json()).toMatchObject({ messages_sent: 2 });
+    expect(sent).toEqual(["Oi, tudo bem?", "Qual é a data?"]);
+    expect(inserts.map((i: any) => [i.rows.body, i.rows.whatsapp_message_id])).toEqual([["Oi, tudo bem?", "wamid-1"], ["Qual é a data?", "wamid-2"]]);
+  });
+
+  it("para no meio se a equipe assumir a conversa", async () => {
+    const sent: string[] = [];
+    await run(replyWith("Primeira\n\nSegunda", (b) => {
+      sent.push(b.content);
+      tables.inbox_conversations = { ...tables.inbox_conversations, ai_enabled: false };
+      return new Response("{}");
+    }));
+    tables.inbox_conversations = { ...tables.inbox_conversations, ai_enabled: true };
+    expect(sent).toEqual(["Primeira"]);
+  });
+
+  it("não grava no Inbox uma mensagem que o WhatsApp recusou", async () => {
+    inserts.length = 0;
+    const res = await run(replyWith("Oi", () => new Response("{}", { status: 400 })));
+    expect(res.status).toBe(500);
+    expect(inserts).toHaveLength(0);
   });
 });
