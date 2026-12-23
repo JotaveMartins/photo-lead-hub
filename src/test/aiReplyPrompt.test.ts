@@ -278,6 +278,28 @@ describe("ai-reply envia texto e arquivo pedido", () => {
     expect(sent).toEqual(["Primeira"]);
   });
 
+  it("não envia a resposta velha quando o cliente escreve de novo", async () => {
+    const original = tables.inbox_messages;
+    const newer = [{ id: "m2", direction: "inbound", body: "dia 20 de março", type: "text" }];
+    const onSend = vi.fn(() => new Response("{}"));
+    const beforeSending = replyWith("Qual é a data?", onSend);
+    expect(await (await run(vi.fn(async (url: string, init: any) => {
+      tables.inbox_messages = newer;
+      return beforeSending(url, init);
+    }))).json()).toEqual({ skipped: "superseded_by_newer_message" });
+    expect(onSend).not.toHaveBeenCalled();
+
+    tables.inbox_messages = original;
+    const sent: string[] = [];
+    await run(replyWith("Primeira\n\nQual é a data?", (b) => {
+      sent.push(b.content);
+      tables.inbox_messages = newer;
+      return new Response("{}");
+    }));
+    tables.inbox_messages = original;
+    expect(sent).toEqual(["Primeira"]);
+  });
+
   it("não grava no Inbox uma mensagem que o WhatsApp recusou", async () => {
     inserts.length = 0;
     const res = await run(replyWith("Oi", () => new Response("{}", { status: 400 })));

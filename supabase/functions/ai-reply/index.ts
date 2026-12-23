@@ -162,6 +162,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
 
      // Build history
      let chatHistory: any[] = [];
+     let answeredInboundId: string | null = null;
      if (conv) {
        const { data: msgs } = await supabase.from("inbox_messages").select("*").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(50);
        const ordered = (msgs || []).slice().reverse();
@@ -182,6 +183,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
          }
        }
        chatHistory = buildChatHistory(ordered);
+       answeredInboundId = ordered.filter((m: any) => m.direction === "inbound").pop()?.id ?? null;
      } else {
        const { data: msgs } = await supabase.from("messages").select("*").eq("lead_id", lead_id).order("created_at", { ascending: false }).limit(20);
        chatHistory = buildChatHistory((msgs || []).slice().reverse().map((m: any) => ({ direction: m.direction, type: m.type, body: m.content })));
@@ -239,6 +241,25 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        console.error("OpenAI sem resposta", response.status, JSON.stringify(result?.error ?? {}).slice(0, 300));
        throw new Error("A IA não devolveu resposta");
      }
+
+     // Depois de gerar e entre uma mensagem e outra, confere se ainda faz sentido enviar:
+     // - a equipe assumiu a conversa: a IA para;
+     // - o cliente escreveu de novo: esta resposta ficou velha (perguntaria algo que ele acabou de
+     //   dizer). Quem responde é a chamada disparada pela mensagem nova, com a conversa completa.
+     const stopReason = async (): Promise<string | null> => {
+       if (!conv) return null;
+       const [{ data: now }, { data: latest }] = await Promise.all([
+         supabase.from("inbox_conversations").select("ai_enabled").eq("id", conv.id).single(),
+         supabase.from("inbox_messages").select("id").eq("conversation_id", conv.id).eq("direction", "inbound")
+           .order("created_at", { ascending: false }).limit(1),
+       ]);
+       if (now && now.ai_enabled !== true) return "team_took_over";
+       const latestId = latest?.[0]?.id;
+       if (answeredInboundId && latestId && latestId !== answeredInboundId) return "superseded_by_newer_message";
+       return null;
+     };
+     const staleReply = await stopReason();
+     if (staleReply) return json({ skipped: staleReply }, 200);
 
      // --- Internal triagem commands (executed in the CRM, never shown to the customer) ---
      const obsMatch = aiResponse.match(/\[CRIAR_OBSERVACAO_LEAD\]([\s\S]*?)\[\/CRIAR_OBSERVACAO_LEAD\]/i);
@@ -327,16 +348,14 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
      };
 
      // Primeiro o texto (cada parágrafo é uma mensagem, com pausa de digitação), depois os arquivos.
-     // Se alguém da equipe assumir no meio, a IA para de enviar.
-     let teamTookOver = false;
+     // Se a equipe assumir ou o cliente escrever no meio, a IA para de enviar.
+     let stopped: string | null = null;
      const sentParts: string[] = [];
      for (const part of splitReplyIntoMessages(aiResponse)) {
        if (sentParts.length) {
          await new Promise((r) => setTimeout(r, typingDelayMs(part)));
-         if (conv) {
-           const { data: now } = await supabase.from("inbox_conversations").select("ai_enabled").eq("id", conv.id).single();
-           if (now && now.ai_enabled !== true) { teamTookOver = true; break; }
-         }
+         stopped = await stopReason();
+         if (stopped) break;
        }
        const resp = await sendWhatsapp({ type: "text", content: part });
        if (!resp.ok) throw new Error(`Falha ao enviar a resposta no WhatsApp (${resp.status})`);
@@ -344,7 +363,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        await saveOutbound(resp, { body: part });
      }
      let filesSent = 0;
-     for (const fileId of teamTookOver ? [] : fileIdsToSend) {
+     for (const fileId of stopped ? [] : fileIdsToSend) {
        const file = aiFiles.find((f: any) => String(f.id).toLowerCase() === fileId);
        if (!file?.file_url) continue;
        const type = mediaTypeFor(file.file_type, file.file_url);
@@ -358,7 +377,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        await supabase.from("inbox_conversations").update({ last_message: sentParts[sentParts.length - 1], updated_at: new Date().toISOString() }).eq("id", conv.id);
      }
 
-     return new Response(JSON.stringify({ success: true, reply: aiResponse, messages_sent: sentParts.length, files_sent: filesSent }), {
+     return new Response(JSON.stringify({ success: true, reply: aiResponse, messages_sent: sentParts.length, files_sent: filesSent, stopped }), {
        headers: { ...corsHeaders, "Content-Type": "application/json" }
      });
    } catch (err) {
