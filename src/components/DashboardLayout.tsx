@@ -79,7 +79,7 @@ export const DASHBOARD_TITLES: Record<string, string> = {
   leads: "Leads",
   tarefas: "Tarefas",
   relatorios: "Relatórios",
-  catalogo: "Serviços e Pacotes",
+  catalogo: "Catálogo",
   agenda: "Agenda",
   equipamentos: "Equipamentos",
   clientes: "Clientes",

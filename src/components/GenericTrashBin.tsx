@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Trash2, RotateCcw, X, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState } from "@/components/ui/error-state";
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
 } from "@/components/ui/sheet";
@@ -8,6 +10,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -24,6 +27,9 @@ interface GenericTrashBinProps {
   /** Omitir para esconder a exclusão permanente. */
   onPermanentDelete?: (id: string) => void;
   isRestoring?: boolean;
+  /** A consulta dos excluídos falhou. */
+  isError?: boolean;
+  onRetry?: () => void;
   title?: string;
   entityName?: string;
 }
@@ -33,6 +39,8 @@ const GenericTrashBin = ({
   onRestore,
   onPermanentDelete,
   isRestoring,
+  isError,
+  onRetry,
   title = "Lixeira",
   entityName = "item",
 }: GenericTrashBinProps) => {
@@ -41,21 +49,26 @@ const GenericTrashBin = ({
   return (
     <>
       <Sheet>
-        <SheetTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground relative"
-            title={title}
-          >
-            <Trash2 className="w-4 h-4" />
-            {items.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-muted-foreground/60 text-background rounded-full text-[10px] font-bold flex items-center justify-center">
-                {items.length}
-              </span>
-            )}
-          </Button>
-        </SheetTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <SheetTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-10 w-10 text-muted-foreground hover:text-foreground relative"
+                aria-label={title}
+              >
+                <Trash2 className="w-4 h-4" />
+                {items.length > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-muted-foreground/60 text-background rounded-full text-[10px] font-bold flex items-center justify-center">
+                    {items.length}
+                  </span>
+                )}
+              </Button>
+            </SheetTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{title}</TooltipContent>
+        </Tooltip>
         <SheetContent className="w-full sm:max-w-md bg-card border-border">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 text-foreground">
@@ -65,10 +78,10 @@ const GenericTrashBin = ({
           </SheetHeader>
 
           <div className="mt-4 space-y-2 overflow-y-auto max-h-[calc(100vh-120px)]">
-            {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-12">
-                A lixeira está vazia
-              </p>
+            {isError ? (
+              <ErrorState compact title="Não foi possível carregar a lixeira" onRetry={onRetry} />
+            ) : items.length === 0 ? (
+              <EmptyState icon={Trash2} title="A lixeira está vazia" description="Os itens excluídos aparecem aqui." />
             ) : (
               items.map((item) => (
                 <div
@@ -88,25 +101,37 @@ const GenericTrashBin = ({
                     </p>
                   </div>
                   <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-primary hover:text-primary"
-                      onClick={() => onRestore(item.id)}
-                      disabled={isRestoring}
-                      title="Restaurar"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                    </Button>
-                    {onPermanentDelete && <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-destructive hover:text-destructive"
-                      onClick={() => setDeletingId(item.id)}
-                      title="Excluir permanentemente"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10 text-primary hover:text-primary"
+                          onClick={() => onRestore(item.id)}
+                          disabled={isRestoring}
+                          aria-label={`Restaurar ${item.label}`}
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Restaurar</TooltipContent>
+                    </Tooltip>
+                    {onPermanentDelete && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-10 w-10 text-destructive hover:text-destructive"
+                            onClick={() => setDeletingId(item.id)}
+                            aria-label={`Excluir ${item.label} permanentemente`}
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Excluir permanentemente</TooltipContent>
+                      </Tooltip>
+                    )}
                   </div>
                 </div>
               ))
@@ -130,7 +155,7 @@ const GenericTrashBin = ({
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => { if (deletingId) { onPermanentDelete?.(deletingId); setDeletingId(null); } }}
-              className="bg-destructive hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Excluir permanentemente
             </AlertDialogAction>

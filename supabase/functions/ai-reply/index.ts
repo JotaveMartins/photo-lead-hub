@@ -1,9 +1,13 @@
 import { inactiveCrmResponse } from "../_shared/account-access.ts";
 import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
 import {
-  buildBusinessContext, buildChatHistory, buildReplyRules, mediaTypeFor, requestedFileIds,
+  buildBusinessContext, buildChatHistory, buildReplyRules, mediaTypeFor, productPhotos, requestedFileIds, requestedPhotoItems,
   splitReplyIntoMessages, stripInternalCommands, typingDelayMs,
 } from "../_shared/ai-prompt.ts";
+import {
+  brasiliaDate, buildQuoteRules, fillQuote, hasQuote, markQuote, parseQuote, quoteAlreadySent, quoteStagePath,
+  type Quote,
+} from "../_shared/ai-quote.ts";
 import { buildOpenAiBody, isGroupConversation, OPENAI_CHAT_URL, resolveOpenAiKey } from "../_shared/ai-conversation.ts";
  import { createClient } from "npm:@supabase/supabase-js@2";
  
@@ -200,16 +204,18 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
      // Contexto do cliente montado pelo CRM: negócio, segmento, catálogo e arquivos.
      const [{ data: profileRow }, { data: catalogRows }, { data: fileRows }] = await Promise.all([
        supabase.from("profiles").select("nome, segmento").eq("user_id", userId).maybeSingle(),
-       supabase.from("services").select("nome, descricao, categoria, valor_base, unidade_cobranca, duracao_horas")
+       supabase.from("services").select("id, nome, descricao, categoria, valor_base, unidade_cobranca, duracao_horas, precos, fotos")
          .eq("user_id", userId).eq("ativo", true).is("deleted_at", null).order("nome"),
        supabase.from("ai_files").select("id, name, description, send_condition, file_url, file_type").eq("user_id", userId),
      ]);
      const aiFiles = Array.isArray(fileRows) ? fileRows : [];
+     const useCatalog = aiConfig.use_catalog !== false;
+     const catalog = useCatalog && Array.isArray(catalogRows) ? catalogRows : [];
      const businessContext = buildBusinessContext({
        businessName: profileRow?.nome,
        segment: profileRow?.segmento,
-       catalog: Array.isArray(catalogRows) ? catalogRows : [],
-       useCatalog: aiConfig.use_catalog !== false,
+       catalog,
+       useCatalog,
        files: aiFiles,
        contactName: conv?.contact_name,
        today: new Date(),
@@ -223,6 +229,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        aiConfig.knowledge_base ? `\n\n---\nInformações sobre o negócio:\n${aiConfig.knowledge_base}` : "",
        businessContext,
        buildReplyRules(chatHistory, { triageDone }),
+       conv ? buildQuoteRules(quoteAlreadySent(chatHistory)) : "",
      ].join("");
      const response = await fetch(OPENAI_CHAT_URL, {
        method: "POST",
@@ -265,10 +272,9 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
      const obsMatch = aiResponse.match(/\[CRIAR_OBSERVACAO_LEAD\]([\s\S]*?)\[\/CRIAR_OBSERVACAO_LEAD\]/i);
      const moveMatch = aiResponse.match(/\[MOVER_LEAD_ETAPA:\s*([^\]]+)\]/i);
 
-     if (conv && (obsMatch || moveMatch)) {
-       // Ensure the conversation is linked to a lead (create one if it isn't yet)
-       let leadIdForConv = conv.lead_id;
-       if (!leadIdForConv) {
+     // Lead da conversa. Cria um se a conversa ainda não tiver.
+     const ensureLead = async (): Promise<string | null> => {
+       if (!conv.lead_id) {
          const { data: newLead } = await supabase.from("leads").insert({
            nome: conv.contact_name || `Lead ${phoneNumber}`,
            whatsapp: conv.contact_number,
@@ -277,11 +283,48 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
            user_id: userId,
          }).select().single();
          if (newLead) {
-           leadIdForConv = newLead.id;
-           await supabase.from("inbox_conversations").update({ lead_id: leadIdForConv }).eq("id", conv.id);
+           conv.lead_id = newLead.id;
+           await supabase.from("inbox_conversations").update({ lead_id: newLead.id }).eq("id", conv.id);
          }
        }
+       return conv.lead_id ?? null;
+     };
 
+     // Orçamento enviado: preenche o lead, leva para a etapa de proposta (e Follow-up) e cria a
+     // primeira tarefa de follow-up para a equipe. Uma falha aqui não desfaz o que já foi enviado.
+     const registerQuote = async (quote: Quote) => {
+       const leadId = await ensureLead();
+       if (!leadId) return;
+       const [{ data: lead }, { data: stages }, { data: openFollowUps }] = await Promise.all([
+         supabase.from("leads").select("stage_id, city").eq("id", leadId).single(),
+         supabase.from("pipeline_stages").select("id, position, stage_role, legacy_status").eq("user_id", userId).order("position"),
+         supabase.from("lead_tasks").select("id").eq("lead_id", leadId).eq("is_cadence", false).eq("completed", false).limit(1),
+       ]);
+       const update = async (fields: Record<string, unknown>) => {
+         const { error } = await supabase.from("leads").update(fields).eq("id", leadId);
+         if (error) console.error(`Falha ao atualizar o lead ${leadId} com o orçamento:`, error.message);
+       };
+       const today = brasiliaDate(new Date());
+       await update({
+         valor: quote.total,
+         interesse: quote.itens.map((i) => i.nome).join(", "),
+         data_proposta: today,
+         ...(quote.dataIso ? { data_evento: quote.dataIso } : {}),
+         ...(quote.local && !lead?.city ? { city: quote.local } : {}),
+       });
+       const path = quoteStagePath(Array.isArray(stages) ? stages : [], lead?.stage_id ?? null);
+       for (const stageId of path) await update({ stage_id: stageId });
+       if (path.length && !openFollowUps?.length) {
+         const { error } = await supabase.from("lead_tasks").insert({
+           lead_id: leadId, user_id: userId, title: "Follow-up 1", task_number: 1,
+           due_date: brasiliaDate(new Date(), 3), is_cadence: false,
+         });
+         if (error) console.error(`Falha ao criar o follow-up do lead ${leadId}:`, error.message);
+       }
+     };
+
+     if (conv && (obsMatch || moveMatch)) {
+       const leadIdForConv = await ensureLead();
        if (leadIdForConv) {
          if (obsMatch) {
            const noteText = obsMatch[1].trim();
@@ -298,7 +341,9 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
              "NOVO_LEAD": "Novo Lead",
            };
            const newStatus = stageMap[raw] || "Triagem Feita";
-           await supabase.from("leads").update({ status: newStatus }).eq("id", leadIdForConv);
+           // Só avança: lead que já recebeu orçamento ou fechou não volta para a triagem.
+           await supabase.from("leads").update({ status: newStatus }).eq("id", leadIdForConv)
+             .in("status", ["Novo Lead", "Contato Iniciado", "Triagem Feita"]);
            console.log(`Lead ${leadIdForConv} moved to "${newStatus}"`);
          }
        }
@@ -306,12 +351,16 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
 
      // Arquivos pedidos pela IA: só os da própria conta.
      const fileIdsToSend = requestedFileIds(aiResponse, aiFiles.map((f: any) => f.id));
+     const photoItems = requestedPhotoItems(aiResponse, catalog);
+
+     const quote = conv ? parseQuote(aiResponse) : null;
+     if (!quote && /\[ENVIAR_ORCAMENTO\]/i.test(aiResponse)) console.error(`Orçamento inválido na conversa ${conv?.id}, não enviado`);
 
      // Strip ALL internal commands so the customer never sees them
-     aiResponse = stripInternalCommands(aiResponse);
+     aiResponse = stripInternalCommands(markQuote(aiResponse, quote));
 
      // If the response was only internal commands, there's nothing to send to the customer
-     if (!aiResponse && fileIdsToSend.length === 0) {
+     if (!aiResponse && fileIdsToSend.length === 0 && photoItems.length === 0) {
        return new Response(JSON.stringify({ success: true, reply: "", note: "only_internal_commands" }), {
          headers: { ...corsHeaders, "Content-Type": "application/json" }
        });
@@ -347,11 +396,13 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        });
      };
 
-     // Primeiro o texto (cada parágrafo é uma mensagem, com pausa de digitação), depois os arquivos.
+     // Primeiro o texto (cada parágrafo é uma mensagem, com pausa de digitação), depois as fotos e os arquivos.
      // Se a equipe assumir ou o cliente escrever no meio, a IA para de enviar.
      let stopped: string | null = null;
      const sentParts: string[] = [];
-     for (const part of splitReplyIntoMessages(aiResponse)) {
+     let quoteSent = false;
+     for (const rawPart of splitReplyIntoMessages(aiResponse)) {
+       const part = fillQuote(rawPart, quote);
        if (sentParts.length) {
          await new Promise((r) => setTimeout(r, typingDelayMs(part)));
          stopped = await stopReason();
@@ -361,6 +412,19 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        if (!resp.ok) throw new Error(`Falha ao enviar a resposta no WhatsApp (${resp.status})`);
        sentParts.push(part);
        await saveOutbound(resp, { body: part });
+       if (hasQuote(rawPart)) quoteSent = true;
+     }
+     if (quote && quoteSent) await registerQuote(quote);
+     // Fotos dos produtos: a primeira leva o nome do item como legenda.
+     let photosSent = 0;
+     for (const item of stopped ? [] : photoItems) {
+       for (const [i, url] of productPhotos(item).entries()) {
+         const filename = `${item.nome}.jpg`;
+         const resp = await sendWhatsapp({ type: "image", media_base64: url, media_filename: filename, ...(i === 0 ? { content: item.nome } : {}) });
+         if (!resp.ok) { console.error(`Falha ao enviar foto do item ${item.id}:`, resp.status); continue; }
+         photosSent++;
+         await saveOutbound(resp, { body: item.nome, type: "image", media_url: url, media_filename: filename });
+       }
      }
      let filesSent = 0;
      for (const fileId of stopped ? [] : fileIdsToSend) {
@@ -377,7 +441,7 @@ async function transcribeAudio(mediaUrl: string, provider: string, apiKey: strin
        await supabase.from("inbox_conversations").update({ last_message: sentParts[sentParts.length - 1], updated_at: new Date().toISOString() }).eq("id", conv.id);
      }
 
-     return new Response(JSON.stringify({ success: true, reply: aiResponse, messages_sent: sentParts.length, files_sent: filesSent, stopped }), {
+     return new Response(JSON.stringify({ success: true, reply: fillQuote(aiResponse, quote), quote_sent: quoteSent, messages_sent: sentParts.length, photos_sent: photosSent, files_sent: filesSent, stopped }), {
        headers: { ...corsHeaders, "Content-Type": "application/json" }
      });
    } catch (err) {

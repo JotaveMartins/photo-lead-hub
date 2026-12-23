@@ -2,7 +2,14 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffectiveUserId } from "@/hooks/useEffectiveUserId";
+import type { Json } from "@/integrations/supabase/types";
 import { toast } from "sonner";
+
+/** Valor de uma duração além da padrão do produto. */
+export interface PrecoPorDuracao {
+  horas: number;
+  valor: number;
+}
 
 export interface Service {
   id: string;
@@ -14,6 +21,8 @@ export interface Service {
   custo_interno: number | null;
   unidade_cobranca: string;
   duracao_horas: number | null;
+  fotos?: string[];
+  precos?: PrecoPorDuracao[];
   ativo: boolean;
   created_at: string;
   updated_at: string;
@@ -28,6 +37,8 @@ export interface ServiceInsert {
   custo_interno?: number | null;
   unidade_cobranca?: string;
   duracao_horas?: number | null;
+  fotos?: string[];
+  precos?: PrecoPorDuracao[];
   ativo?: boolean;
 }
 
@@ -46,7 +57,7 @@ export const useServices = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return data as Service[];
+      return data as unknown as Service[];
     },
     enabled: !!user && !!effectiveUserId,
   });
@@ -67,7 +78,7 @@ export const useDeletedServices = () => {
         .order("deleted_at", { ascending: false });
 
       if (error) throw error;
-      return data as Service[];
+      return data as unknown as Service[];
     },
     enabled: !!user && !!effectiveUserId,
   });
@@ -90,7 +101,7 @@ export const useCreateService = () => {
 
       const { data, error } = await supabase
         .from("services")
-        .insert({ ...service, user_id: effectiveUserId })
+        .insert({ ...service, precos: service.precos as unknown as Json, user_id: effectiveUserId })
         .select()
         .single();
 
@@ -99,10 +110,10 @@ export const useCreateService = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
-      toast.success("Serviço criado com sucesso!");
+      toast.success("Item cadastrado!");
     },
-    onError: (error: Error) => {
-      toast.error("Erro ao criar serviço: " + error.message);
+    onError: () => {
+      toast.error("Não foi possível criar o item. Tente novamente.");
     },
   });
 };
@@ -114,7 +125,7 @@ export const useUpdateService = () => {
     mutationFn: async ({ id, ...service }: Partial<ServiceInsert> & { id: string }) => {
       const { data, error } = await supabase
         .from("services")
-        .update(service)
+        .update({ ...service, precos: service.precos as unknown as Json })
         .eq("id", id)
         .select()
         .single();
@@ -124,10 +135,10 @@ export const useUpdateService = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
-      toast.success("Serviço atualizado com sucesso!");
+      toast.success("Item atualizado!");
     },
-    onError: (error: Error) => {
-      toast.error("Erro ao atualizar serviço: " + error.message);
+    onError: () => {
+      toast.error("Não foi possível atualizar o item. Tente novamente.");
     },
   });
 };
@@ -146,10 +157,10 @@ export const useDeleteService = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
       queryClient.invalidateQueries({ queryKey: ["services-deleted"] });
-      toast.success("Serviço movido para a lixeira!");
+      toast.success("Item movido para a lixeira!");
     },
-    onError: (error: Error) => {
-      toast.error("Erro ao excluir serviço: " + error.message);
+    onError: () => {
+      toast.error("Não foi possível excluir o item. Tente novamente.");
     },
   });
 };
@@ -168,10 +179,10 @@ export const useRestoreService = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
       queryClient.invalidateQueries({ queryKey: ["services-deleted"] });
-      toast.success("Serviço restaurado!");
+      toast.success("Item restaurado!");
     },
-    onError: (error: Error) => {
-      toast.error("Erro ao restaurar serviço: " + error.message);
+    onError: () => {
+      toast.error("Não foi possível restaurar o item. Tente novamente.");
     },
   });
 };
@@ -186,10 +197,10 @@ export const usePermanentDeleteService = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services-deleted"] });
-      toast.success("Serviço excluído permanentemente!");
+      toast.success("Item excluído permanentemente!");
     },
-    onError: (error: Error) => {
-      toast.error("Erro ao excluir serviço: " + error.message);
+    onError: () => {
+      toast.error("Não foi possível excluir o item. Tente novamente.");
     },
   });
 };

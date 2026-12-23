@@ -641,7 +641,8 @@ const IAPage = () => {
               <Info className="w-4 h-4 text-primary mt-0.5 flex-shrink-0" />
               <p className="text-xs text-muted-foreground">
                 A IA já recebe o catálogo, os arquivos com descrição e a data de hoje. Ela usa{" "}
-                <strong>[ENVIAR_ARQUIVO: id]</strong> para enviar um arquivo e{" "}
+                <strong>[ENVIAR_ARQUIVO: id]</strong> para enviar um arquivo,{" "}
+                <strong>[ENVIAR_FOTOS: id]</strong> para enviar as fotos de um item do catálogo e{" "}
                 <strong>[MOVER_LEAD_ETAPA: TRIAGEM_FEITA]</strong> para mover o lead para Triagem Feita no Kanban.
               </p>
             </div>

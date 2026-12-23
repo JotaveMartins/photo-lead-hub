@@ -2,12 +2,17 @@
 // que a IA escreve na resposta. Funções puras, sem banco, para poderem ser testadas.
 
 export type CatalogItem = {
+  id?: string;
   nome: string;
   descricao?: string | null;
   categoria?: string | null;
   valor_base?: number | null;
   unidade_cobranca?: string | null;
   duracao_horas?: number | null;
+  // Valores de outras durações, além da padrão.
+  precos?: unknown;
+  // URLs públicas das fotos do produto.
+  fotos?: string[] | null;
 };
 
 export type AiFileRef = {
@@ -47,7 +52,7 @@ const UNIT_LABELS: Record<string, string> = {
   pessoa: "por pessoa",
 };
 
-const brl = (value: number) =>
+export const brl = (value: number) =>
   "R$ " + value.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
 const oneLine = (text: string | null | undefined, max = 200) =>
@@ -63,6 +68,12 @@ export function todayInBrasilia(now: Date): string {
   return `${dd}/${mm}/${local.getUTCFullYear()} (${WEEKDAYS[local.getUTCDay()]})`;
 }
 
+// Só links https do cadastro. O WhatsApp baixa a foto por esse endereço.
+export const productPhotos = (item: CatalogItem): string[] =>
+  (Array.isArray(item.fotos) ? item.fotos : []).filter((u) => typeof u === "string" && /^https:\/\//i.test(u));
+
+const hours = (h: number) => `${String(h).replace(".", ",")} h`;
+
 export function formatCatalogItem(item: CatalogItem): string {
   const parts = [oneLine(item.nome, 120)];
   if (item.valor_base !== null && item.valor_base !== undefined && Number(item.valor_base) > 0) {
@@ -70,9 +81,16 @@ export function formatCatalogItem(item: CatalogItem): string {
   } else {
     parts.push("valor sob consulta");
   }
-  if (item.duracao_horas) parts.push(`duração incluída: ${String(item.duracao_horas).replace(".", ",")} h`);
-  const desc = oneLine(item.descricao);
+  if (item.duracao_horas) parts.push(`duração incluída: ${hours(item.duracao_horas)}`);
+  const others = (Array.isArray(item.precos) ? item.precos : [])
+    .map((p) => ({ horas: Number(p?.horas), valor: Number(p?.valor) }))
+    .filter((p) => p.horas > 0 && p.valor > 0)
+    .sort((a, b) => a.horas - b.horas);
+  if (others.length) parts.push(`outras durações (valor total): ${others.map((p) => `${hours(p.horas)} por ${brl(p.valor)}`).join(", ")}`);
+  const desc = oneLine(item.descricao, 600);
   if (desc) parts.push(desc);
+  const photos = productPhotos(item).length;
+  if (item.id && photos) parts.push(`${photos === 1 ? "1 foto" : `${photos} fotos`} (id ${item.id})`);
   return "- " + parts.join(" | ");
 }
 
@@ -92,6 +110,9 @@ export function buildBusinessContext(input: BusinessContextInput): string {
   } else if (catalog.length) {
     lines.push("Catálogo (use somente estes itens e valores):");
     for (const item of catalog.slice(0, 60)) lines.push(formatCatalogItem(item));
+    if (catalog.some((i) => i.id && productPhotos(i).length)) {
+      lines.push("Fotos: quando indicar um item que tem fotos, ou quando a pessoa pedir para ver, escreva [ENVIAR_FOTOS: id] no fim da mensagem, com o id do item. O CRM manda as fotos logo depois do seu texto. No máximo dois itens por resposta. Não mande de novo fotos que já foram enviadas nesta conversa, a não ser que peçam. Para item sem fotos, não prometa foto.");
+    }
   } else {
     lines.push("Catálogo: nenhum item cadastrado. Não informe valores; diga que a equipe envia a proposta.");
   }
@@ -121,6 +142,21 @@ export function requestedFileIds(reply: string, allowedIds: string[]): string[] 
   return out;
 }
 
+const PHOTOS_CMD = /\[ENVIAR_FOTOS:\s*([a-f0-9-]{36})\s*\]/gi;
+
+// No máximo dois itens por resposta, para não encher a conversa de fotos.
+export const MAX_PHOTO_ITEMS = 2;
+
+// Itens cujas fotos a IA pediu para enviar: só os do catálogo da própria conta que têm foto.
+export function requestedPhotoItems<T extends CatalogItem>(reply: string, catalog: T[]): T[] {
+  const out: T[] = [];
+  for (const m of reply.matchAll(PHOTOS_CMD)) {
+    const item = catalog.find((i) => i.id?.toLowerCase() === m[1].toLowerCase());
+    if (item && productPhotos(item).length && !out.includes(item)) out.push(item);
+  }
+  return out.slice(0, MAX_PHOTO_ITEMS);
+}
+
 // Remove todos os comandos internos para o lead nunca vê-los.
 export function stripInternalCommands(reply: string): string {
   return reply
@@ -128,6 +164,7 @@ export function stripInternalCommands(reply: string): string {
     .replace(/\[CRIAR_OBSERVACAO_LEAD\][\s\S]*$/gi, "")
     .replace(/\[MOVER_LEAD_ETAPA:[^\]]*\]/gi, "")
     .replace(/\[ENVIAR_ARQUIVO:[^\]]*\]/gi, "")
+    .replace(/\[ENVIAR_FOTOS:[^\]]*\]/gi, "")
     .replace(/\[TRIAGEM_FEITA\]/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -220,7 +257,7 @@ export function buildReplyRules(history: ChatTurn[], opts: { triageDone?: boolea
     if (openings.length) lines.push(`Suas últimas respostas começaram com: ${openings.map((o) => `"${o}"`).join(", ")}. Comece de outro jeito.`);
   }
   if (opts.triageDone) {
-    lines.push("A triagem desta conversa já foi registrada e a equipe já foi avisada. Não anuncie isso de novo. Só repita os comandos internos se o cliente mudar algo importante; caso contrário, apenas responda o que ele perguntar.");
+    lines.push("A triagem desta conversa já foi registrada e a equipe já foi avisada. Não anuncie isso de novo. Só repita a observação interna se o cliente mudar algo importante; caso contrário, apenas responda o que ele perguntar.");
   }
   return lines.join("\n");
 }

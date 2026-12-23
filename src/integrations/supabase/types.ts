@@ -2704,8 +2704,10 @@ export type Database = {
           deleted_at: string | null
           descricao: string | null
           duracao_horas: number | null
+          fotos: string[]
           id: string
           nome: string
+          precos: Json
           unidade_cobranca: string
           updated_at: string
           user_id: string
@@ -2720,8 +2722,10 @@ export type Database = {
           deleted_at?: string | null
           descricao?: string | null
           duracao_horas?: number | null
+          fotos?: string[]
           id?: string
           nome: string
+          precos?: Json
           unidade_cobranca?: string
           updated_at?: string
           user_id: string
@@ -2735,8 +2739,10 @@ export type Database = {
           deleted_at?: string | null
           descricao?: string | null
           duracao_horas?: number | null
+          fotos?: string[]
           id?: string
           nome?: string
+          precos?: Json
           unidade_cobranca?: string
           updated_at?: string
           user_id?: string

@@ -358,6 +358,13 @@
       "when": 1797979930797,
       "tag": "0050_apply_academy_somente_aluno",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798038000000,
+      "tag": "0051_services_fotos_precos",
+      "breakpoints": true
     }
   ]
 }

@@ -38,7 +38,7 @@ const CatalogoPage = () => {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            {t === "servicos" ? "Serviços" : "Pacotes"}
+            {t === "servicos" ? "Produtos e serviços" : "Pacotes"}
           </button>
         ))}
       </div>

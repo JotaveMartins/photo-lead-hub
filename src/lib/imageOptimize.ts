@@ -103,3 +103,27 @@ export const optimizeImageFile = async (
     optimized: true,
   };
 };
+
+/**
+ * Converte qualquer imagem em JPEG leve, para enviar pelo WhatsApp (que só aceita JPG e PNG, até 5 MB).
+ * Transparência vira fundo branco.
+ */
+export const toWhatsappJpeg = async (file: File, maxSide = 1600, quality = 0.85): Promise<Blob> => {
+  const source = await loadBitmap(file);
+  const { width, height } = dims(source);
+  if (!width || !height) throw new Error("Falha ao ler a imagem");
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Falha ao preparar a imagem");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source as CanvasImageSource, 0, 0, canvas.width, canvas.height);
+  (source as ImageBitmap).close?.();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  if (!blob) throw new Error("Falha ao preparar a imagem");
+  return blob;
+};

@@ -7,6 +7,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import * as aiConversation from "../../supabase/functions/_shared/ai-conversation";
 import * as aiPrompt from "../../supabase/functions/_shared/ai-prompt";
+import * as aiQuote from "../../supabase/functions/_shared/ai-quote";
 import { DEFAULT_AI_PROMPT } from "@/lib/aiDefaultPrompt";
 
 const {
@@ -143,6 +144,97 @@ describe("histórico e regras de não repetir", () => {
   });
 });
 
+describe("catálogo com fotos e valores por duração", () => {
+  const totem = {
+    id: FILE_A, nome: "Totem Rústico", valor_base: 1200, unidade_cobranca: "evento", duracao_horas: 3,
+    descricao: "Fotos ilimitadas", precos: [{ horas: 5, valor: 1700 }, { horas: 4, valor: 1450 }, { horas: 0, valor: 1 }],
+    fotos: ["https://storage/1.jpg", "javascript:alert(1)"],
+  };
+
+  it("mostra as durações em ordem e as fotos do item", () => {
+    expect(aiPrompt.formatCatalogItem(totem)).toBe(
+      `- Totem Rústico | R$ 1.200,00 por evento | duração incluída: 3 h | outras durações (valor total): 4 h por R$ 1.450,00, 5 h por R$ 1.700,00 | Fotos ilimitadas | 1 foto (id ${FILE_A})`);
+  });
+
+  it("só explica o comando de fotos quando há fotos no catálogo", () => {
+    const context = (fotos: string[]) => aiPrompt.buildBusinessContext({ catalog: [{ ...totem, fotos }], today: new Date() });
+    expect(context(totem.fotos)).toContain("[ENVIAR_FOTOS: id]");
+    expect(context([])).not.toContain("ENVIAR_FOTOS");
+  });
+
+  it("só aceita item da conta com foto e esconde o comando do cliente", () => {
+    const reply = `Veja [ENVIAR_FOTOS: ${FILE_A}] [ENVIAR_FOTOS: ${FILE_A}] [ENVIAR_FOTOS: ${FILE_OTHER}]`;
+    expect(aiPrompt.requestedPhotoItems(reply, [totem])).toEqual([totem]);
+    expect(aiPrompt.requestedPhotoItems(reply, [{ ...totem, fotos: [] }])).toEqual([]);
+    expect(aiPrompt.stripInternalCommands(reply)).toBe("Veja");
+  });
+});
+
+const STAGES = [
+  { id: "novo", position: 1, stage_role: "lead", legacy_status: "Novo Lead" },
+  { id: "triagem", position: 3, stage_role: "open", legacy_status: "Triagem Feita" },
+  { id: "proposta", position: 4, stage_role: "proposal", legacy_status: "Proposta Enviada" },
+  { id: "follow", position: 5, stage_role: "open", legacy_status: "Follow-up" },
+  { id: "contrato", position: 6, stage_role: "open", legacy_status: "Contrato Enviado" },
+  { id: "perdido", position: 8, stage_role: "lost", legacy_status: "Fechado Perdido" },
+];
+const QUOTE_REPLY = `[ENVIAR_ORCAMENTO]
+Evento: 15 anos
+Data: 10/04/2027
+Local: Taguatinga
+Item: Espelho Interativo | 4 horas | 1.450
+Item: Livro de recados | R$ 158,00
+Inclui: montagem; fotos ilimitadas
+Pagamento: 30% de entrada
+[/ENVIAR_ORCAMENTO]`;
+
+describe("orçamento enviado pela IA", () => {
+  it("monta o texto e soma o total", () => {
+    expect(aiQuote.formatQuote(aiQuote.parseQuote(QUOTE_REPLY)!)).toBe(`*Seu orçamento*
+Evento: 15 anos
+Data: 10/04/2027
+Local: Taguatinga
+
+• Espelho Interativo (4 horas): R$ 1.450,00
+• Livro de recados: R$ 158,00
+
+*Total: R$ 1.608,00*
+
+Está incluído:
+• montagem
+• fotos ilimitadas
+
+Pagamento: 30% de entrada
+
+A reserva da data é confirmada pela equipe no fechamento.`);
+  });
+
+  it("não envia orçamento com item sem valor, nem vaza o bloco para o cliente", () => {
+    const invalid = QUOTE_REPLY.replace("R$ 158,00", "a combinar");
+    expect(aiQuote.parseQuote(invalid)).toBeNull();
+    expect(aiQuote.markQuote(`Oi ${invalid}`, null).trim()).toBe("Oi");
+    expect(aiQuote.markQuote("Oi [ENVIAR_ORCAMENTO]\nItem: x", null).trim()).toBe("Oi");
+  });
+
+  it("lê valores e datas do jeito brasileiro", () => {
+    expect(["1.450", "R$ 1.450,50", "1450.5", "800", "grátis"].map(aiQuote.parseMoney)).toEqual([1450, 1450.5, 1450.5, 800, null]);
+    expect(["10/04/2027", "31/02/2027", "abril"].map(aiQuote.parseBrDate)).toEqual(["2027-04-10", null, null]);
+    expect(aiQuote.brasiliaDate(new Date("2026-12-24T01:00:00Z"), 3)).toBe("2026-12-26");
+  });
+
+  it("leva o lead para proposta e follow-up, sem voltar quem já passou", () => {
+    expect(aiQuote.quoteStagePath(STAGES, "novo")).toEqual(["proposta", "follow"]);
+    expect(aiQuote.quoteStagePath(STAGES, "proposta")).toEqual(["follow"]);
+    for (const id of ["follow", "contrato", "perdido"]) expect(aiQuote.quoteStagePath(STAGES, id)).toEqual([]);
+  });
+
+  it("avisa a IA quando o orçamento já foi enviado", () => {
+    const sent = [{ role: "assistant" as const, content: `Segue\n\n${aiQuote.QUOTE_TITLE}\nEvento: x` }];
+    expect(aiQuote.buildQuoteRules(aiQuote.quoteAlreadySent(sent))).toContain("já foi enviado");
+    expect(aiQuote.buildQuoteRules(aiQuote.quoteAlreadySent([]))).not.toContain("já foi enviado");
+  });
+});
+
 // Fluxo completo do ai-reply com banco, IA e WhatsApp falsos.
 describe("ai-reply envia texto e arquivo pedido", () => {
   const SERVICE_KEY = "svc";
@@ -158,15 +250,16 @@ describe("ai-reply envia texto e arquivo pedido", () => {
     whatsapp_instances: { id: "inst-1" },
   };
   const inserts: { table: string; rows: unknown }[] = [];
+  const updates: { table: string; rows: any }[] = [];
   const client = {
     from: (table: string) => {
       const value = tables[table];
       const q: any = {
-        select: () => q, eq: () => q, is: () => q, gte: () => q, like: () => q, order: () => q, limit: () => q,
+        select: () => q, eq: () => q, is: () => q, gte: () => q, like: () => q, in: () => q, order: () => q, limit: () => q,
         single: async () => ({ data: Array.isArray(value) ? value[0] : value, error: null }),
         maybeSingle: async () => ({ data: Array.isArray(value) ? value[0] : value, error: null }),
         insert: async (rows: unknown) => { inserts.push({ table, rows }); return { data: null, error: null }; },
-        update: () => q,
+        update: (rows: unknown) => { updates.push({ table, rows }); return q; },
         then: (r: (v: unknown) => void) => r({ data: Array.isArray(value) ? value : value ? [value] : [], error: null }),
       };
       return q;
@@ -191,6 +284,7 @@ describe("ai-reply envia texto e arquivo pedido", () => {
         mod.includes("account-access.ts") ? { inactiveCrmResponse: async () => null }
           : mod.includes("caller-auth.ts") ? authExports
           : mod.includes("ai-prompt.ts") ? aiPrompt
+          : mod.includes("ai-quote.ts") ? aiQuote
           : mod.includes("ai-conversation.ts") ? aiConversation
           : { createClient: () => client },
       Deno: { env: { get: (k: string) => ({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, LOVABLE_API_KEY: "l", OPENAI_API_KEY: "sk-server" } as Record<string, string>)[k] }, serve: (fn: typeof handler) => { handler = fn; } },
@@ -254,6 +348,59 @@ describe("ai-reply envia texto e arquivo pedido", () => {
     url.includes("api.openai.com")
       ? new Response(JSON.stringify({ choices: [{ message: { content } }] }))
       : onSend(JSON.parse(init.body)));
+
+  it("manda as fotos do produto pedido, com o nome na primeira, e registra no inbox", async () => {
+    const original = tables.services;
+    tables.services = [
+      { id: FILE_A, nome: "Totem", valor_base: 1200, unidade_cobranca: "evento", fotos: ["https://storage/1.jpg", "https://storage/2.jpg"] },
+      { id: FILE_OTHER, nome: "Sem foto", valor_base: 10, fotos: [] },
+    ];
+    inserts.length = 0;
+    const sends: any[] = [];
+    const send = replyWith(`Olha só! [ENVIAR_FOTOS: ${FILE_A}] [ENVIAR_FOTOS: ${FILE_OTHER}]`, (b) => { sends.push(b); return new Response("{}"); });
+    expect(await (await run(send)).json()).toMatchObject({ reply: "Olha só!", photos_sent: 2 });
+    expect(sends.slice(1).map((b) => [b.type, b.media_base64, b.content])).toEqual([
+      ["image", "https://storage/1.jpg", "Totem"], ["image", "https://storage/2.jpg", undefined],
+    ]);
+    expect(inserts.map((i: any) => i.rows.media_url)).toEqual([undefined, "https://storage/1.jpg", "https://storage/2.jpg"]);
+
+    // Catálogo desligado: a IA não usa os itens nem as fotos.
+    tables.ai_config = { ...tables.ai_config, use_catalog: false };
+    sends.length = 0;
+    await run(send);
+    expect(sends).toHaveLength(1);
+    tables.ai_config = { ...tables.ai_config, use_catalog: true };
+    tables.services = original;
+  });
+
+  it("envia o orçamento montado pelo CRM, preenche o lead e cria o follow-up", async () => {
+    const original = tables.inbox_conversations;
+    tables.inbox_conversations = { ...original, lead_id: "lead-1" };
+    tables.leads = { id: "lead-1", stage_id: "triagem", city: null };
+    tables.pipeline_stages = STAGES;
+    inserts.length = 0;
+    updates.length = 0;
+    const sent: string[] = [];
+    const res = await run(replyWith(`Prontinho, segue:\n\n${QUOTE_REPLY}\n\nFicou alguma dúvida?`, (b) => { sent.push(b.content); return new Response("{}"); }));
+    expect(await res.json()).toMatchObject({ quote_sent: true, messages_sent: 3 });
+    expect(sent[0]).toBe("Prontinho, segue:");
+    expect(sent[1]).toContain("*Total: R$ 1.608,00*");
+    expect(sent[2]).toBe("Ficou alguma dúvida?");
+    expect(sent.join()).not.toContain("ORCAMENTO");
+    const leadUpdates = updates.filter((u) => u.table === "leads").map((u) => u.rows);
+    expect(leadUpdates[0]).toMatchObject({ valor: 1608, interesse: "Espelho Interativo, Livro de recados", data_evento: "2027-04-10", city: "Taguatinga" });
+    expect(leadUpdates.slice(1)).toEqual([{ stage_id: "proposta" }, { stage_id: "follow" }]);
+    expect(inserts.find((i) => i.table === "lead_tasks")?.rows).toMatchObject({ lead_id: "lead-1", title: "Follow-up 1", task_number: 1, is_cadence: false });
+
+    // Equipe assumiu antes do orçamento sair: nada é registrado.
+    updates.length = 0;
+    await run(replyWith(`Segue:\n\n${QUOTE_REPLY}`, () => {
+      tables.inbox_conversations = { ...tables.inbox_conversations, ai_enabled: false };
+      return new Response("{}");
+    }));
+    expect(updates.filter((u) => u.table === "leads")).toEqual([]);
+    tables.inbox_conversations = original;
+  });
 
   it("envia cada parágrafo separado e grava o id de cada mensagem", async () => {
     inserts.length = 0;
