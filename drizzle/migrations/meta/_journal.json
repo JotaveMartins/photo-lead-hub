@@ -379,6 +379,13 @@
       "when": 1798039000000,
       "tag": "0053_meta_vendas",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798042112689,
+      "tag": "0054_apply_meta_vendas",
+      "breakpoints": true
     }
   ]
 }

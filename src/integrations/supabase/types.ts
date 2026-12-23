@@ -1534,6 +1534,11 @@ export type Database = {
       }
       inbox_conversations: {
         Row: {
+          ad_clicked_at: string | null
+          ad_ctwa_clid: string | null
+          ad_source_id: string | null
+          ad_source_type: string | null
+          ad_source_url: string | null
           ai_enabled: boolean | null
           assigned_to: string | null
           contact_jid: string | null
@@ -1553,6 +1558,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ad_clicked_at?: string | null
+          ad_ctwa_clid?: string | null
+          ad_source_id?: string | null
+          ad_source_type?: string | null
+          ad_source_url?: string | null
           ai_enabled?: boolean | null
           assigned_to?: string | null
           contact_jid?: string | null
@@ -1571,6 +1581,11 @@ export type Database = {
           user_id: string
         }
         Update: {
+          ad_clicked_at?: string | null
+          ad_ctwa_clid?: string | null
+          ad_source_id?: string | null
+          ad_source_type?: string | null
+          ad_source_url?: string | null
           ai_enabled?: boolean | null
           assigned_to?: string | null
           contact_jid?: string | null
@@ -2265,6 +2280,100 @@ export type Database = {
           permalink_url?: string | null
           thumbnail_url?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      meta_conversion_events: {
+        Row: {
+          attempts: number
+          created_at: string
+          ctwa_clid: string | null
+          detail: string | null
+          event_name: string
+          event_time: string
+          id: string
+          lead_id: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          value: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          ctwa_clid?: string | null
+          detail?: string | null
+          event_name?: string
+          event_time?: string
+          id?: string
+          lead_id: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          value?: number | null
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          ctwa_clid?: string | null
+          detail?: string | null
+          event_name?: string
+          event_time?: string
+          id?: string
+          lead_id?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_conversion_events_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_conversion_settings: {
+        Row: {
+          created_at: string
+          dataset_id: string | null
+          enabled: boolean
+          page_id: string | null
+          test_event_code: string | null
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+          waba_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dataset_id?: string | null
+          enabled?: boolean
+          page_id?: string | null
+          test_event_code?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+          waba_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          dataset_id?: string | null
+          enabled?: boolean
+          page_id?: string | null
+          test_event_code?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+          waba_id?: string | null
         }
         Relationships: []
       }
