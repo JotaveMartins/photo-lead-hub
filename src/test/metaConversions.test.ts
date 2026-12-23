@@ -219,7 +219,7 @@ describe("migração das vendas para a Meta", () => {
 // Edge Function meta-conversions (com banco e Meta simulados)
 // ---------------------------------------------------------------------------
 
-function loadMetaFunction(opts: { cronOk: boolean; caller: any; canAct?: boolean; stageRole?: string; fetchResponse: any; token?: string }) {
+function loadMetaFunction(opts: { cronOk: boolean; caller: any; canAct?: boolean; stageRole?: string; fetchResponse: any; token?: string; reportsToken?: string }) {
   const updates: { table: string; payload: any; id: unknown }[] = [];
   const deleted: unknown[] = [];
   const rows: Record<string, any[]> = {
@@ -244,7 +244,7 @@ function loadMetaFunction(opts: { cronOk: boolean; caller: any; canAct?: boolean
     return q;
   };
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(opts.fetchResponse.body), { status: opts.fetchResponse.status }));
-  const env: Record<string, string> = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "svc", ...(opts.token === undefined ? { META_CAPI_ACCESS_TOKEN: "tok" } : {}) };
+  const env: Record<string, string> = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "svc", ...(opts.token === undefined ? { META_CAPI_ACCESS_TOKEN: "tok" } : {}), ...(opts.reportsToken ? { META_ACCESS_TOKEN: opts.reportsToken } : {}) };
   let handler!: (req: Request) => Promise<Response>;
   const source = ts.transpileModule(readFileSync("supabase/functions/meta-conversions/index.ts", "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -298,6 +298,13 @@ describe("função meta-conversions", () => {
     const f = loadMetaFunction({ cronOk: true, caller: null, fetchResponse: { status: 400, body: { error: { code: 100, message: "Invalid parameter" } } } });
     expect(await (await f.post()).json()).toMatchObject({ error: 1 });
     expect(f.updates.find((u) => u.table === "meta_conversion_events")?.payload).toMatchObject({ status: "error", attempts: 1 });
+  });
+
+  it("sem o token próprio usa o token dos relatórios", async () => {
+    const f = loadMetaFunction({ cronOk: true, caller: null, token: "", reportsToken: "rel", fetchResponse: { status: 200, body: { events_received: 1 } } });
+    await f.post();
+    const [, init] = f.fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer rel");
   });
 
   it("sem token configurado responde 503 sem chamar a Meta", async () => {

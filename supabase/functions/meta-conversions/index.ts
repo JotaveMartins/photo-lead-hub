@@ -6,7 +6,8 @@
 // Quem pode chamar (verify_jwt = false, autenticação no código):
 // - agendamento HTTP gerenciado (segredo privado de cron): processa a fila de todas as contas;
 // - usuário logado, dono da conta ou admin, com {"user_id": "..."}: processa só aquela conta.
-// O token da Meta (usuário do sistema da Avanzo) fica no segredo META_CAPI_ACCESS_TOKEN.
+// Token do usuário do sistema da Avanzo, o mesmo para todos os clientes: META_CAPI_ACCESS_TOKEN,
+// ou META_ACCESS_TOKEN (o dos relatórios) quando o primeiro não existir.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { authenticateCaller, canActFor } from "../_shared/caller-auth.ts";
@@ -44,7 +45,7 @@ Deno.serve(async (req) => {
     onlyUserId = target;
   }
 
-  const token = (Deno.env.get("META_CAPI_ACCESS_TOKEN") ?? "").trim();
+  const token = (Deno.env.get("META_CAPI_ACCESS_TOKEN") || Deno.env.get("META_ACCESS_TOKEN") || "").trim();
   if (!token) return json({ error: "Envio para a Meta ainda não configurado (falta o token)." }, 503);
 
   let query = db.from("meta_conversion_events")
