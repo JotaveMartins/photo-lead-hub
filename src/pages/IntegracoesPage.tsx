@@ -1,12 +1,16 @@
 import { useReviewLocale } from "@/i18n/ReviewLocale";
 import { useState, useEffect } from "react";
-import { Eye, EyeOff, Plug, ExternalLink, CheckCircle2, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, ExternalLink, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useIntegrationSettings, useSaveIntegrationSettings } from "@/hooks/useIntegrationSettings";
 import GoogleCalendarCard from "@/components/integracoes/GoogleCalendarCard";
 import InstagramCard from "@/components/integracoes/InstagramCard";
+import MetaConversionsCard from "@/components/integracoes/MetaConversionsCard";
+import { useUserRole } from "@/hooks/useUserRole";
 
 const MaskedInput = ({
   value,
@@ -52,6 +56,7 @@ const IntegracoesPage = () => {
   const { t } = useReviewLocale();
   const { data: settings, isLoading } = useIntegrationSettings();
   const save = useSaveIntegrationSettings();
+  const { isAdmin } = useUserRole();
 
   const [asaasKey, setAsaasKey] = useState("");
 
@@ -68,19 +73,17 @@ const IntegracoesPage = () => {
     });
   };
 
-  if (isLoading) return <div className="text-muted-foreground py-12 text-center">{t("Carregando...")}</div>;
+  if (isLoading) return (
+    <div className="max-w-2xl mx-auto space-y-8">
+      <Skeleton className="h-12 w-64" />
+      <Skeleton className="h-56 w-full" />
+      <Skeleton className="h-56 w-full" />
+    </div>
+  );
 
   return (
     <div className="max-w-2xl mx-auto space-y-8">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-          <Plug className="w-5 h-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-display font-bold text-foreground">{t("Integrações")}</h1>
-          <p className="text-sm text-muted-foreground">{t("Conecte suas ferramentas externas")}</p>
-        </div>
-      </div>
+      <PageHeader title={t("Integrações")} description={t("Conecte suas ferramentas externas")} />
 
       <form onSubmit={handleSave} className="space-y-6 hidden">
         {/* Asaas */}
@@ -139,6 +142,7 @@ const IntegracoesPage = () => {
 
       <GoogleCalendarCard />
       <InstagramCard />
+      {isAdmin && <MetaConversionsCard />}
     </div>
   );
 };

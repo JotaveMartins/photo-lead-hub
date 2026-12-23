@@ -372,6 +372,13 @@
       "when": 1798038000001,
       "tag": "0052_apply_services_fotos_precos",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798039000000,
+      "tag": "0053_meta_vendas",
+      "breakpoints": true
     }
   ]
 }

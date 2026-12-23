@@ -65,3 +65,6 @@ verify_jwt = false
 
 [functions.whatsapp-cloud-connect]
 verify_jwt = false
+
+[functions.meta-conversions]
+verify_jwt = false
