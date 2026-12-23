@@ -70,7 +70,7 @@ export default function WhatsAppOfficialCard({
           <BadgeCheck className="w-5 h-5 text-primary" /> WhatsApp oficial (API da Meta)
         </CardTitle>
         <CardDescription>
-          Conecte o número pelo login da Meta, sem QR Code. O número continua funcionando no app
+          Conecte o número pelo login da Meta e leia o QR Code no app WhatsApp Business. O número continua funcionando no app
           WhatsApp Business do celular, e as conversas dos dois lados aparecem no CRM.
         </CardDescription>
       </CardHeader>
